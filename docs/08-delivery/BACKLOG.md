@@ -192,6 +192,15 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Estado del sistema 2: uso, errores y diagnóstico (2026-11-28)
+
+Plan: `docs/03-features/MONITOREO_PLAN.md`. Restricción: no sumar invocaciones de Vercel.
+
+- [ ] Fase 1: tarjetas de diagnóstico (migraciones y semillas pendientes, versión web/API, Supabase pausado, integraciones) y medición sólo con la pantalla a la vista.
+- [ ] Fase 2: `request_stats_hourly`, peticiones por hora y grupo, proyección del mes contra el límite de Vercel, rutas más pedidas y más lentas, usuarios activos.
+- [ ] Fase 3: errores agrupados con "resuelto", errores de la web y buscador por número de solicitud.
+- [ ] Fase 4: `cron_runs`, pruebas a mano (`system.manage`) y alertas por mail.
+
 ## Hoja de ruta desde Pedidos, minisites, UI y login nuevo (2026-11-28)
 
 Plan: `docs/03-features/HOJA_DE_RUTA_COCINA_LOGIN_PLAN.md`.
