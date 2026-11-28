@@ -4258,6 +4258,39 @@ a.dashboard-clock:hover {
   color: #eaf2e9;
 }
 
+/*
+ * El lado ilustrado del login (2026-11-28): las hojas de Verdeo, giradas 90° para que la ilustración
+ * apaisada llene una columna alta. Se gira con CSS en vez de guardar otra imagen: el pseudo-elemento
+ * toma el alto de la columna como ancho (y al revés) y, girado, la cubre entera. El velo de abajo
+ * sostiene el texto blanco.
+ */
+.login-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+}
+
+.login-art::before,
+.login-art::after {
+  content: '';
+  position: absolute;
+}
+
+.login-art::before {
+  top: 50%;
+  left: 50%;
+  width: 100cqh;
+  height: 100cqw;
+  background: url('/brand/verdeo-hojas-login.webp') center / cover no-repeat;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.login-art::after {
+  inset: 0;
+  background: linear-gradient(180deg, rgba(4, 24, 12, 0) 45%, rgba(4, 24, 12, 0.78) 100%);
+}
+
 .cms-footer::before {
   content: '';
   position: absolute;

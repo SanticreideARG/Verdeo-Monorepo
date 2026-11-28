@@ -192,6 +192,21 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Hoja de ruta desde Pedidos, minisites, UI y login nuevo (2026-11-28)
+
+Plan: `docs/03-features/HOJA_DE_RUTA_COCINA_LOGIN_PLAN.md`.
+
+- [x] Login: la imagen de las hojas de Verdeo, girada 90°, reemplaza los círculos del lado derecho.
+- [ ] Pedidos: en la cabecera de cada día, "Gestionar hoja de ruta" (hoy) o "Ver hoja de ruta" (días pasados, directo a la hoja). Rutas acepta `?ruta=` y `?fecha=`.
+- [ ] Correcciones de UI:
+  - teléfonos con código de área desconocido;
+  - "Intuitivo" en la lista de Pedidos;
+  - anchos de columna en pantalla ancha.
+- [ ] Minisite del repartidor, fase A: encabezado fijo, próxima parada destacada, "Avisar que voy" antes de llegar, hechas plegadas, confirmar "No se pudo entregar".
+- [ ] Minisite del repartidor, fase B: reabrir parada y avisos persistidos.
+- [ ] Login nuevo: Google principal, contraseña secundaria, recuperación al final.
+- [ ] Minisite de cocina (sólo plan; decisiones abiertas en el documento).
+
 ## Tags personalizables y stock con nombre (2026-11-28)
 
 Plan: `docs/03-features/TAGS_Y_STOCK_CON_NOMBRE_PLAN.md`.

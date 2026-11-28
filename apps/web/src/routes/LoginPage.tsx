@@ -169,8 +169,7 @@ export function LoginPage() {
       </section>
 
       <aside className="relative hidden overflow-hidden bg-forest p-14 text-white lg:flex lg:flex-col lg:justify-end">
-        <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-lime opacity-90" />
-        <div className="absolute right-28 top-40 h-52 w-52 rounded-full border-[42px] border-white/10" />
+        <div aria-hidden="true" className="login-art" />
         <div className="relative max-w-xl">
           <p className="text-sm font-bold uppercase tracking-[0.16em] text-lime">Verdeo SCA</p>
           <p className="mt-5 text-4xl font-medium leading-tight tracking-[-0.035em]">
