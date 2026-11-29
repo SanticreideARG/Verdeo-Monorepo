@@ -7163,6 +7163,34 @@ a.order-card-phone:focus-visible {
   font-size: 0.8rem;
   font-weight: 500;
 }
+/* Rutas filtrada por un día, desde la cabecera de Pedidos (2026-11-28). */
+.routes-day-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.25rem 0.25rem 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.routes-day-filter button {
+  color: var(--db-accent, #2f6b4f);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* El enlace a la hoja de ruta del día (2026-11-28): texto, no botón, para no competir con la tabla. */
+.data-group-link {
+  margin-left: 0.9rem;
+  color: var(--db-accent, #2f6b4f);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.data-group-link:hover {
+  color: var(--db-text, inherit);
+}
 .data-cards > li.data-cards-group {
   padding: 0.5rem 0.75rem;
   background: var(--db-bg-2, #eef2ef);

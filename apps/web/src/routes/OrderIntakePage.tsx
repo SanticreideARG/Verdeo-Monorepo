@@ -1,5 +1,13 @@
 import { compareSizes, isNoCharge, NO_CHARGE_PAYMENT_CODE } from '@verdeo/orders';
-import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { ActionButton } from '../components/ActionButton.js';
@@ -56,7 +64,13 @@ import {
   useDeliveryOptions,
   weekdayName,
 } from '../components/DeliveryDayPicker.js';
-import { deliveryDateFor, formatDateNumeric, formatDayHeading } from '../lib/dates.js';
+import {
+  deliveryDateFor,
+  formatDateNumeric,
+  formatDayHeading,
+  todayInOperation,
+} from '../lib/dates.js';
+import { routeSheetLink, type DayRoute } from '../lib/routeSheetLink.js';
 import { apiRequest, storedOperatingSiteId } from '../lib/api.js';
 import { AppearanceContext } from '../lib/appearanceContext.js';
 import { describeResponse, type AppError } from '../lib/errors.js';
@@ -205,6 +219,37 @@ export function OrderIntakePage() {
   const paymentMethods = usePaymentMethods();
   const canConfirm = permissions.includes('orders.confirm');
   const canDelete = permissions.includes('orders.delete');
+  /*
+   * Las hojas de ruta de los días a la vista, para el enlace de la cabecera de cada día
+   * (2026-11-28). Un solo pedido por carga, con el rango de fechas de la lista.
+   */
+  const canReadRoutes = permissions.includes('routes.read');
+  const canManageRoutes = permissions.includes('routes.manage');
+  const [dayRoutes, setDayRoutes] = useState<DayRoute[]>([]);
+  const today = todayInOperation();
+  // Hasta hoy: los días futuros no llevan enlace.
+  const routeDays = useMemo(
+    () =>
+      orders
+        .map((order) => order.deliveryDate)
+        .filter((day): day is string => Boolean(day) && day <= today)
+        .sort(),
+    [orders, today],
+  );
+  const routesFrom = routeDays[0] ?? null;
+  const routesTo = routeDays[routeDays.length - 1] ?? null;
+  useEffect(() => {
+    if (!canReadRoutes || !routesFrom || !routesTo) return;
+    let cancelled = false;
+    const params = new URLSearchParams({ from: routesFrom, to: routesTo });
+    void apiRequest(`/api/v1/delivery/routes?${params.toString()}`).then(async (response) => {
+      if (!response.ok || cancelled) return;
+      setDayRoutes(((await response.json()) as { items: DayRoute[] }).items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [canReadRoutes, routesFrom, routesTo]);
   const [message, setMessage] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -2577,14 +2622,26 @@ export function OrderIntakePage() {
               ? {
                   groupBy: {
                     key: (order: OrderSummary) => order.deliveryDate,
-                    label: (day: string, group: readonly OrderSummary[]) => (
-                      <>
-                        {day ? formatDayHeading(day) : 'Sin fecha de entrega'}
-                        <small>
-                          {group.length === 1 ? '1 pedido' : `${String(group.length)} pedidos`}
-                        </small>
-                      </>
-                    ),
+                    label: (day: string, group: readonly OrderSummary[]) => {
+                      const sheet = routeSheetLink(day, today, dayRoutes, {
+                        canManage: canManageRoutes,
+                        canRead: canReadRoutes,
+                      });
+                      return (
+                        <>
+                          {day ? formatDayHeading(day) : 'Sin fecha de entrega'}
+                          <small>
+                            {group.length === 1 ? '1 pedido' : `${String(group.length)} pedidos`}
+                          </small>
+                          {/* Hoy, a gestionar la hoja; un día pasado, a verla (2026-11-28). */}
+                          {sheet ? (
+                            <Link className="data-group-link" to={sheet.to}>
+                              {sheet.text}
+                            </Link>
+                          ) : null}
+                        </>
+                      );
+                    },
                     /*
                      * Al final de cada día, la plata del día y cuánto de eso es efectivo: lo que
                      * tiene que volver con quien reparte (pedido 2026-11-07). Los cancelados no

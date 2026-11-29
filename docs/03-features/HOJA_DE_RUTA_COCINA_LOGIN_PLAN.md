@@ -1,6 +1,7 @@
 # Hoja de ruta desde Pedidos, minisites de reparto y cocina, UI y login nuevo: plan (2026-11-28)
 
-Estado: **plan**. Hecho: sólo la imagen nueva del login (§5.4). Lo demás espera aprobación.
+Estado: **plan**. Hecho: la imagen nueva del login (§5.4) y el enlace a la hoja de ruta (§1). Lo
+demás espera aprobación.
 
 Pedido del 2026-11-28:
 
@@ -16,6 +17,9 @@ Pedido del 2026-11-28:
 ---
 
 ## 1. Enlace a la hoja de ruta en la cabecera del día
+
+**Hecho (2026-11-28).** `lib/routeSheetLink.ts` decide texto y destino. Los días futuros quedan sin
+enlace.
 
 Dónde: Pedidos (`OrderIntakePage`), vista agrupada por fecha de entrega. La cabecera hoy dice
 "Lunes 26 de octubre de 2026 · 20 pedidos". El enlace va a la derecha de esa línea, como texto

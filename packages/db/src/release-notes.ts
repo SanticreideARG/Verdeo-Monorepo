@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-11-28-enlace-hoja-de-ruta',
+    body: `Pedidos: en la cabecera de cada día de reparto hay un enlace a la hoja de ruta. El de hoy dice "Gestionar hoja de ruta"; el de un día pasado, "Ver hoja de ruta", y abre esa hoja directo (si fueron varias, la lista de ese día).`,
+  },
+  {
     key: '2026-11-28-login-imagen',
     body: `La pantalla de ingreso estrena imagen: las hojas de Verdeo.`,
   },

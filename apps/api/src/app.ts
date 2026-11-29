@@ -1368,7 +1368,7 @@ interface DeliveryEngine {
     geographicZoneId?: string | readonly string[],
   ): Promise<{ deliveryDate: string; geocoded: number; routed: number; total: number }[]>;
   getRouteDetail(routeId: string): Promise<unknown>;
-  listRoutes(operatingSiteId?: string): Promise<unknown>;
+  listRoutes(operatingSiteId?: string, range?: { from?: string; to?: string }): Promise<unknown>;
   publishRoute(routeId: string, context: DeliveryContext): Promise<unknown>;
   issueRouteLink(
     routeId: string,
@@ -5613,7 +5613,14 @@ export function createApp(options: CreateAppOptions) {
     if (!context.get('session').permissions.includes('routes.read')) return forbidden(context);
     const site = await resolveSiteQuery(context, context.req.query('operatingSiteId'));
     if (!site) return forbidden(context);
-    const items = await requireDelivery().listRoutes(site.operatingSiteId ?? undefined);
+    // "?from=&to=" (2026-11-28): sólo esos días, para el enlace de cada día en Pedidos.
+    const day = z.iso.date().optional().catch(undefined);
+    const from = day.parse(context.req.query('from'));
+    const to = day.parse(context.req.query('to'));
+    const items = await requireDelivery().listRoutes(site.operatingSiteId ?? undefined, {
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+    });
     return context.json(DeliveryRouteListResponseSchema.parse({ items: contractValue(items) }));
   });
 

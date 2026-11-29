@@ -1,4 +1,17 @@
-import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import { AuditService } from '@verdeo/audit';
 import { createAccessToken, hashAccessToken } from '@verdeo/auth';
@@ -512,7 +525,11 @@ export class PostgresDeliveryService {
     }));
   }
 
-  public async listRoutes(operatingSiteId?: string) {
+  /**
+   * Las hojas de una ciudad. Con `from`/`to` (2026-11-28), sólo las de esos días: la cabecera de
+   * cada día en Pedidos pregunta por los días que tiene a la vista, no por el histórico entero.
+   */
+  public async listRoutes(operatingSiteId?: string, range: { from?: string; to?: string } = {}) {
     const rows = await this.database
       .select({
         deliveryDate: deliveryRoutes.deliveryDate,
@@ -523,12 +540,26 @@ export class PostgresDeliveryService {
         status: deliveryRoutes.status,
       })
       .from(deliveryRoutes)
-      .where(operatingSiteId ? eq(deliveryRoutes.operatingSiteId, operatingSiteId) : undefined)
+      .where(
+        and(
+          operatingSiteId ? eq(deliveryRoutes.operatingSiteId, operatingSiteId) : undefined,
+          range.from ? gte(deliveryRoutes.deliveryDate, range.from) : undefined,
+          range.to ? lte(deliveryRoutes.deliveryDate, range.to) : undefined,
+        ),
+      )
       .orderBy(desc(deliveryRoutes.deliveryDate));
+    if (rows.length === 0) return [];
 
+    // Las paradas sólo de esas hojas: antes se leían todas las de la base.
     const counts = await this.database
       .select({ count: deliveryStops.id, routeId: deliveryStops.routeId })
-      .from(deliveryStops);
+      .from(deliveryStops)
+      .where(
+        inArray(
+          deliveryStops.routeId,
+          rows.map((row) => row.id),
+        ),
+      );
     const countByRoute = new Map<string, number>();
     for (const row of counts)
       countByRoute.set(row.routeId, (countByRoute.get(row.routeId) ?? 0) + 1);

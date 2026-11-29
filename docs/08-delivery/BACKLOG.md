@@ -206,7 +206,9 @@ Plan: `docs/03-features/MONITOREO_PLAN.md`. Restricción: no sumar invocaciones 
 Plan: `docs/03-features/HOJA_DE_RUTA_COCINA_LOGIN_PLAN.md`.
 
 - [x] Login: la imagen de las hojas de Verdeo, girada 90°, reemplaza los círculos del lado derecho.
-- [ ] Pedidos: en la cabecera de cada día, "Gestionar hoja de ruta" (hoy) o "Ver hoja de ruta" (días pasados, directo a la hoja). Rutas acepta `?ruta=` y `?fecha=`.
+- [x] Pedidos: en la cabecera de cada día, "Gestionar hoja de ruta" (hoy) o "Ver hoja de ruta" (días pasados, directo a la hoja; con varias, "Ver hojas de ruta (n)" a la lista de ese día). Los días futuros no llevan enlace.
+  - `GET /api/v1/delivery/routes?from=&to=`: un pedido por carga de la lista, con los días a la vista. `listRoutes` ya no lee todas las paradas de la base, sólo las de esas hojas.
+  - Rutas acepta `?ruta=<id>` (abre la hoja; si es vieja, muestra las anteriores) y `?fecha=<día>` (sólo las de ese día, con "Ver todas").
 - [ ] Correcciones de UI:
   - teléfonos con código de área desconocido;
   - "Intuitivo" en la lista de Pedidos;

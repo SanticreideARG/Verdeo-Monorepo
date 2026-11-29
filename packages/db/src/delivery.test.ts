@@ -197,6 +197,21 @@ describe('createRoute', () => {
   });
 });
 
+// El enlace de cada día en Pedidos pide sólo las hojas de los días a la vista (2026-11-28).
+describe('listRoutes por rango de fechas', () => {
+  it('trae sólo las hojas entre from y to, con sus paradas contadas', async () => {
+    const { service } = await seededService();
+    const route = await service.createRoute(SITE, '2026-08-26', undefined, CONTEXT);
+
+    expect(await service.listRoutes(SITE, { from: '2026-08-26', to: '2026-08-26' })).toEqual([
+      expect.objectContaining({ deliveryDate: '2026-08-26', id: route?.id, stopCount: 2 }),
+    ]);
+    expect(await service.listRoutes(SITE, { from: '2026-08-27' })).toEqual([]);
+    expect(await service.listRoutes(SITE, { to: '2026-08-25' })).toEqual([]);
+    expect(await service.listRoutes(SITE)).toHaveLength(1);
+  });
+});
+
 describe('publishRoute', () => {
   it('moves a draft route to published and refuses a second publish', async () => {
     const { service } = await seededService();

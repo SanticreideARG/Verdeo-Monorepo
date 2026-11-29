@@ -5,6 +5,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
@@ -137,8 +138,17 @@ export function RoutesPage() {
   // "?reparto=<id>" abre ese reparto (la alerta del día lleva al de hoy); "?vista=hojas", las hojas.
   const [searchParams] = useSearchParams();
   const runToOpen = searchParams.get('reparto');
+  /*
+   * Desde la cabecera de un día en Pedidos (2026-11-28): "?ruta=<id>" abre esa hoja y
+   * "?fecha=<día>" deja en la lista sólo las de ese día, aunque sean viejas.
+   */
+  const routeToOpen = searchParams.get('ruta');
+  const [dayFilter, setDayFilter] = useState<string | null>(() => {
+    const value = searchParams.get('fecha');
+    return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+  });
   const [tab, setTab] = useState<'hojas' | 'repartos'>(
-    searchParams.get('vista') === 'hojas' ? 'hojas' : 'repartos',
+    searchParams.get('vista') === 'hojas' || routeToOpen || dayFilter ? 'hojas' : 'repartos',
   );
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<RouteDetail | null>(null);
@@ -200,7 +210,13 @@ export function RoutesPage() {
   const hoy = todayInOperation();
   const rutasVigentes = routes.filter((route) => route.deliveryDate >= hoy);
   const rutasViejas = routes.filter((route) => route.deliveryDate < hoy);
-  const rutasVisibles = [...(mostrarViejas ? routes : rutasVigentes)].sort((left, right) =>
+  const rutasVisibles = [
+    ...(dayFilter
+      ? routes.filter((route) => route.deliveryDate === dayFilter)
+      : mostrarViejas
+        ? routes
+        : rutasVigentes),
+  ].sort((left, right) =>
     // Cronológico de verdad: la de mañana arriba. Entre dos del mismo día manda la etiqueta, para
     // que dos hojas de la misma fecha no bailen de lugar entre recargas.
     left.deliveryDate === right.deliveryDate
@@ -239,6 +255,17 @@ export function RoutesPage() {
       );
     }
   }, []);
+
+  // La hoja pedida en "?ruta=" se abre una vez. Si es vieja, las anteriores quedan a la vista.
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    if (!routeToOpen || openedFromLink.current || routes.length === 0) return;
+    openedFromLink.current = true;
+    const route = routes.find((candidate) => candidate.id === routeToOpen);
+    if (!route) return;
+    if (route.deliveryDate < hoy) setMostrarViejas(true);
+    void loadRouteDetail(route.id);
+  }, [hoy, loadRouteDetail, routeToOpen, routes]);
 
   useEffect(() => {
     if (!canRead) {
@@ -768,6 +795,14 @@ export function RoutesPage() {
                * ese alto, quedando fichas gigantes y casi vacías.
                */}
               <ul className="routes-list grid content-start gap-2">
+                {dayFilter ? (
+                  <li className="routes-day-filter">
+                    <span>Hojas del {formatDay(dayFilter)}</span>
+                    <button onClick={() => setDayFilter(null)} type="button">
+                      Ver todas
+                    </button>
+                  </li>
+                ) : null}
                 {rutasVisibles.map((route) => (
                   <li key={route.id}>
                     <button
@@ -786,7 +821,7 @@ export function RoutesPage() {
                     </button>
                   </li>
                 ))}
-                {rutasViejas.length > 0 ? (
+                {rutasViejas.length > 0 && !dayFilter ? (
                   <li>
                     <button
                       className="routes-older"
