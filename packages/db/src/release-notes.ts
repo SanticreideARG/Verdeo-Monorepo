@@ -151,6 +151,14 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-11-30-mover-a-otro-periodo',
+    body: `Pedidos: "Mover al período anterior" pasa a ser "Mover a otro período". Abre una ventana para elegir a cuál, hacia atrás o hacia adelante, muestra el día de reparto y el total que van a quedar, y avisa si el elegido está a más de dos períodos atrás.`,
+  },
+  {
+    key: '2026-11-30-ubicar-mendoza',
+    body: `Ubicar domicilios: en ciudades con localidades vecinas (Godoy Cruz y Luján de Cuyo, en Mendoza) ya no se da por buena la misma calle en la localidad de al lado. Si el domicilio dice la localidad ("Luján", en la dirección, la ciudad o la zona), se busca ahí; si no lo dice y la calle existe en varias, queda para revisar.`,
+  },
+  {
     key: '2026-11-28-enlace-hoja-de-ruta',
     body: `Pedidos: en la cabecera de cada día de reparto hay un enlace a la hoja de ruta. El de hoy dice "Gestionar hoja de ruta"; el de un día pasado, "Ver hoja de ruta", y abre esa hoja directo (si fueron varias, la lista de ese día).`,
   },

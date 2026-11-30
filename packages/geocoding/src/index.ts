@@ -32,6 +32,12 @@ export interface GeocodingInput {
    * existe en cinco localidades y Neuquén capital tapaba a las demás.
    */
   locality?: { latitude: number; longitude: number; name: string } | undefined;
+  /**
+   * Lo que se sabe del lugar del domicilio fuera de la calle (2026-11-30): la ciudad cargada y
+   * el nombre de la zona (nunca la segunda línea: piso y depto no viajan al mapa). Si nombran un departamento o una localidad ("Luján"), el
+   * buscador se queda con lo de ahí: en Mendoza la misma calle existe en Godoy Cruz y en Luján.
+   */
+  placeHints?: readonly (string | null | undefined)[] | undefined;
   requestId: string;
   writtenAddress: string;
 }
@@ -281,11 +287,20 @@ export class GoogleMapsGeocodingProvider implements GeocodingProvider {
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase(),
         );
+    /*
+     * Sin localidad de una región, la ciudad del domicilio (2026-11-30): con sólo "Belgrano 500" y
+     * el recuadro de Mendoza, Google devolvía la de Godoy Cruz aunque el domicilio fuera de Luján.
+     */
+    const plain = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const hint = input.cityHint?.replace(/,?\s*argentina\s*$/i, '').trim();
+    const namesHint = hint ? plain(input.writtenAddress).includes(plain(hint)) : true;
     url.searchParams.set(
       'address',
       locality && !namesLocality
         ? `${input.writtenAddress}, ${locality.name}`
-        : input.writtenAddress,
+        : !locality && hint && !namesHint
+          ? `${input.writtenAddress}, ${hint}`
+          : input.writtenAddress,
     );
     url.searchParams.set('key', this.apiKey);
     url.searchParams.set('region', this.regionCode);

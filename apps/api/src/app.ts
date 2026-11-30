@@ -192,6 +192,7 @@ import {
   PrintedLabelsRequestSchema,
   PrintedLabelsResponseSchema,
   OrderMovePeriodRequestSchema,
+  OrderMoveToPeriodRequestSchema,
   OrderMovePeriodResponseSchema,
   OrderMoveSiteRequestSchema,
   OrderMoveSiteResponseSchema,
@@ -899,6 +900,12 @@ interface OperationsEngine {
   ): Promise<unknown>;
   moveOrderToPreviousPeriod(
     orderId: string,
+    context: OperationsContext,
+    preview?: boolean,
+  ): Promise<unknown>;
+  moveOrderToPeriod?(
+    orderId: string,
+    cycleId: string,
     context: OperationsContext,
     preview?: boolean,
   ): Promise<unknown>;
@@ -7251,6 +7258,28 @@ export function createApp(options: CreateAppOptions) {
     if (!params.success || !input.success) return badRequest(context, 'Revisá el pedido.');
     const result = await requireOperations().moveOrderToPreviousPeriod(
       params.data.id,
+      operationsContext(context),
+      input.data.preview ?? false,
+    );
+    return context.json(OrderMovePeriodResponseSchema.parse(contractValue(result)));
+  });
+
+  /*
+   * Mover un pedido a otro período, el que se elija (2026-11-30). Mismas reglas que el anterior:
+   * `orders.edit`, sólo a un período abierto, y con `preview: true` no guarda nada.
+   */
+  app.post('/api/v1/orders/:id/period', async (context) => {
+    if (!context.get('session').permissions.includes('orders.edit')) return forbidden(context);
+    const params = IdParamSchema.safeParse({ id: context.req.param('id') });
+    const input = OrderMoveToPeriodRequestSchema.safeParse(
+      await context.req.json().catch(() => ({})),
+    );
+    if (!params.success || !input.success) return badRequest(context, 'Elegí el período.');
+    const operations = requireOperations();
+    if (!operations.moveOrderToPeriod) throw new Error('Moving orders is not configured');
+    const result = await operations.moveOrderToPeriod(
+      params.data.id,
+      input.data.cycleId,
       operationsContext(context),
       input.data.preview ?? false,
     );

@@ -95,6 +95,31 @@ describe('GoogleMapsGeocodingProvider', () => {
 
   // A pasted Maps link is a coordinate the operator picked by hand; no text search improves on it,
   // so it short-circuits before the API is ever called.
+  // Mendoza (2026-11-30): sin la ciudad del domicilio, el recuadro del origen la llevaba a Godoy Cruz.
+  it('suma la ciudad del domicilio a la búsqueda si la dirección no la nombra', async () => {
+    const urls: URL[] = [];
+    const fetchImpl = ((url: URL) => {
+      urls.push(url);
+      return Promise.resolve({
+        json: () => Promise.resolve(googleResponse),
+        ok: true,
+        status: 200,
+      });
+    }) as unknown as typeof fetch;
+    const provider = new GoogleMapsGeocodingProvider('key', fetchImpl);
+    const base = { idempotencyKey: 'k', requestId: 'r' };
+    await provider.geocode({ ...base, cityHint: 'Luján de Cuyo', writtenAddress: 'Belgrano 500' });
+    await provider.geocode({
+      ...base,
+      cityHint: 'Luján de Cuyo',
+      writtenAddress: 'Belgrano 500, Lujan de Cuyo',
+    });
+    expect(urls.map((url) => url.searchParams.get('address'))).toEqual([
+      'Belgrano 500, Luján de Cuyo',
+      'Belgrano 500, Lujan de Cuyo',
+    ]);
+  });
+
   it('prefers a pasted location link over calling the API', async () => {
     const failingFetch = (() => {
       throw new Error('should not be called');

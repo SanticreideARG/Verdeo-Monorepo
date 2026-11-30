@@ -5,6 +5,7 @@ import {
   GeorefPlaceFinder,
   LinkExpandingGeocodingProvider,
   LocationLinkGeocodingProvider,
+  namedPlaces,
   parseCoordinatesFromLocationUrl,
   searchableAddress,
   type GeocodingCandidate,
@@ -397,5 +398,109 @@ describe('GeorefPlaceFinder', () => {
     const fetchImpl = vi.fn(() => Promise.reject(new Error('caído')));
     const finder = new GeorefPlaceFinder(fetchImpl);
     expect(await finder.find(['Cipolletti'])).toBeNull();
+  });
+});
+
+// Mendoza (2026-11-30): el origen cae en Godoy Cruz y los domicilios de Luján salían ahí.
+describe('GeorefGeocodingProvider en una ciudad con departamentos vecinos', () => {
+  const MENDOZA = { latitude: -32.926, longitude: -68.845 };
+  const fila = (departamento: string, lat: number) => ({
+    altura: { valor: 500 },
+    calle: { nombre: 'GRL J M BELGRANO' },
+    departamento: { nombre: departamento },
+    localidad_censal: { nombre: departamento },
+    nomenclatura: `GRL J M BELGRANO 500, ${departamento}, Mendoza`,
+    provincia: { id: '50', nombre: 'Mendoza' },
+    ubicacion: { lat, lon: -68.86 },
+  });
+  const godoyCruz = fila('Godoy Cruz', -32.93);
+  const lujan = fila('Luján de Cuyo', -33.035);
+
+  function mendozaFetch(direcciones: unknown[]) {
+    return vi.fn((url: URL) =>
+      Promise.resolve(
+        url.pathname.endsWith('/ubicacion')
+          ? json({ ubicacion: { departamento: { id: '50021' }, provincia: { id: '50' } } })
+          : url.pathname.endsWith('/departamentos')
+            ? json({
+                departamentos: [
+                  'Capital',
+                  'Godoy Cruz',
+                  'Guaymallén',
+                  'Las Heras',
+                  'Luján de Cuyo',
+                  'Maipú',
+                ].map((nombre) => ({ nombre })),
+              })
+            : json({ cantidad: direcciones.length, direcciones }),
+      ),
+    );
+  }
+  const mendoza = (extra: Record<string, unknown> = {}) =>
+    entrada({ origin: MENDOZA, writtenAddress: 'Belgrano 500', ...extra });
+
+  it('busca en toda la provincia, no sólo en el departamento del origen', async () => {
+    const fetchImpl = mendozaFetch([godoyCruz]);
+    const provider = new GeorefGeocodingProvider(
+      siguiente().provider,
+      fetchImpl as unknown as typeof fetch,
+    );
+    await provider.geocode(mendoza());
+    const busqueda = fetchImpl.mock.calls
+      .map(([url]) => url)
+      .find((url) => url.pathname.endsWith('/direcciones'));
+    expect(busqueda?.searchParams.get('provincia')).toBe('50');
+    expect(busqueda?.searchParams.get('departamento')).toBeNull();
+    expect(busqueda?.searchParams.get('max')).toBe('100');
+  });
+
+  it('con la ciudad del domicilio en Luján, sólo la de Luján, y segura', async () => {
+    const provider = new GeorefGeocodingProvider(
+      siguiente().provider,
+      mendozaFetch([godoyCruz, lujan]) as unknown as typeof fetch,
+    );
+    const candidates = await provider.geocode(
+      mendoza({ placeHints: [null, 'Luján de Cuyo', 'Zona General'] }),
+    );
+    expect(candidates).toEqual([expect.objectContaining({ confidence: 0.95, latitude: -33.035 })]);
+  });
+
+  it('"Luján" escrito en la dirección también cuenta', async () => {
+    const provider = new GeorefGeocodingProvider(
+      siguiente().provider,
+      mendozaFetch([godoyCruz, lujan]) as unknown as typeof fetch,
+    );
+    const candidates = await provider.geocode(mendoza({ writtenAddress: 'Belgrano 500, Lujan' }));
+    expect(candidates.map((candidate) => candidate.latitude)).toEqual([-33.035]);
+  });
+
+  it('si en Luján Georef no la tiene, no ofrece la de Godoy Cruz: sigue el buscador siguiente', async () => {
+    const next = siguiente();
+    const provider = new GeorefGeocodingProvider(
+      next.provider,
+      mendozaFetch([godoyCruz]) as unknown as typeof fetch,
+    );
+    expect(await provider.geocode(mendoza({ placeHints: ['Luján de Cuyo'] }))).toEqual([]);
+    expect(next.geocode).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin nada que diga el departamento, la misma calle en dos vecinos va a revisión', async () => {
+    const provider = new GeorefGeocodingProvider(
+      siguiente().provider,
+      mendozaFetch([godoyCruz, lujan]) as unknown as typeof fetch,
+    );
+    const candidates = await provider.geocode(mendoza({ placeHints: ['Mendoza'] }));
+    expect(candidates).toHaveLength(2);
+    expect(candidates.every((candidate) => candidate.confidence < 0.9)).toBe(true);
+  });
+});
+
+describe('namedPlaces', () => {
+  it('reconoce el nombre entero o su palabra distintiva, no las de relleno', () => {
+    const names = ['Luján de Cuyo', 'Godoy Cruz', 'Las Heras', 'San Martín'];
+    expect(namedPlaces(['Lujan'], names)).toEqual(['lujan de cuyo']);
+    expect(namedPlaces(['B° Bombal, Godoy Cruz'], names)).toEqual(['godoy cruz']);
+    expect(namedPlaces(['Las Heras'], names)).toEqual(['las heras']);
+    expect(namedPlaces(['San Rafael'], names)).toEqual([]);
   });
 });

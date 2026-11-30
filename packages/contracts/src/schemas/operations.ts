@@ -2171,14 +2171,27 @@ export const OrderMovePeriodRequestSchema = z.object({
   preview: z.boolean().optional(),
 });
 
+/** Mover a un período elegido (2026-11-30). */
+export const OrderMoveToPeriodRequestSchema = z.object({
+  cycleId: UuidSchema,
+  preview: z.boolean().optional(),
+});
+
 export const OrderMovePeriodResponseSchema = z.discriminatedUnion('closed', [
-  z.object({ closed: z.literal(true), cycleAlias: z.string(), cycleId: UuidSchema }),
+  z.object({
+    closed: z.literal(true),
+    cycleAlias: z.string(),
+    cycleId: UuidSchema,
+    /** A cuántos períodos queda: 1 el anterior; negativo, hacia adelante. */
+    periodsBack: z.number().int().default(1),
+  }),
   z.object({
     closed: z.literal(false),
     cycleAlias: z.string(),
     cycleId: UuidSchema,
     deliveryDate: z.string(),
     id: UuidSchema,
+    periodsBack: z.number().int().default(1),
     previousDeliveryDate: z.string(),
     previousTotalMinor: z.number().int(),
     publicNumber: z.string(),

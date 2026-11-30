@@ -130,6 +130,40 @@ async function periodoDe(client: PGlite, orderId: string) {
   return result.rows[0];
 }
 
+// Mover a un período elegido (2026-11-30), con a cuántos queda para el aviso de la pantalla.
+describe('mover un pedido a otro período', () => {
+  it('cuenta los períodos que hay en el medio, hacia atrás y hacia adelante', async () => {
+    const { client, operations } = await sembrada();
+    await client.exec(
+      `insert into sales_cycles (id, alias, open_at, partial_kitchen_cutoff_at, close_at)
+       values
+         ('d0000000-0000-4000-8000-000000000003', 'Extra A', '2126-01-03T12:00:00Z',
+          '2126-01-04T23:00:00Z', '2126-01-05T22:00:00Z'),
+         ('d0000000-0000-4000-8000-000000000004', 'Extra B', '2126-01-05T12:00:00Z',
+          '2126-01-06T23:00:00Z', '2126-01-07T21:00:00Z');`,
+    );
+    const nuevo = await pedidoEn(operations, NEW_MENU, NEW_OFFERING, '2126-01-15');
+    expect(await operations.moveOrderToPeriod(nuevo.id, OLD_CYCLE, CONTEXT, true)).toMatchObject({
+      closed: false,
+      cycleAlias: 'Semana 1',
+      periodsBack: 3,
+    });
+
+    const viejo = await pedidoEn(operations, OLD_MENU, OLD_OFFERING, '2126-01-08');
+    const moved = await operations.moveOrderToPeriod(viejo.id, NEW_CYCLE, CONTEXT);
+    expect(moved).toMatchObject({ cycleAlias: 'Semana 2', periodsBack: -3, totalMinor: 2_500_000 });
+    expect((await periodoDe(client, viejo.id))?.cycle).toBe(NEW_CYCLE);
+  });
+
+  it('no lo mueve al período en el que ya está', async () => {
+    const { operations } = await sembrada();
+    const order = await pedidoEn(operations, NEW_MENU, NEW_OFFERING, '2126-01-15');
+    await expect(operations.moveOrderToPeriod(order.id, NEW_CYCLE, CONTEXT)).rejects.toThrow(
+      /ya está en ese período/,
+    );
+  });
+});
+
 describe('mover un pedido al período anterior', () => {
   it('lo pasa al período anterior con su menú y su precio', async () => {
     const { client, operations } = await sembrada();
@@ -164,6 +198,7 @@ describe('mover un pedido al período anterior', () => {
       closed: true,
       cycleAlias: 'Semana 1',
       cycleId: OLD_CYCLE,
+      periodsBack: 1,
     });
     await expect(operations.moveOrderToPreviousPeriod(order.id, CONTEXT)).rejects.toThrow(
       /cerrado/,

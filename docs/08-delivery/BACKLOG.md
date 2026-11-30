@@ -192,6 +192,16 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Mendoza: ubicar domicilios de Luján, y mover a otro período (2026-11-30)
+
+- [x] Ubicar domicilios en Mendoza: los de Luján de Cuyo salían en Godoy Cruz.
+  - Causa: Georef buscaba sólo en el departamento del origen de la ciudad (Godoy Cruz); la misma calle y altura en Godoy Cruz salía sola y segura (95 %), y se aceptaba sin revisión. Google y OpenStreetMap recibían la "Referencia de la ciudad" en vez de la ciudad cargada en el domicilio.
+  - Georef, en una ciudad de un solo origen, busca en toda la provincia dentro del radio. Si la dirección, la ciudad del domicilio o la zona nombran un departamento o una localidad ("Luján" → Luján de Cuyo), sólo ofrece lo de ahí; si ahí no la tiene, sigue con el buscador siguiente.
+  - Sin nada que diga el departamento, la misma calle en dos vecinos va a revisión en vez de aceptarse sola.
+  - La pista de ciudad pasa a ser la del domicilio antes que la "Referencia de la ciudad". Google suma esa ciudad a la búsqueda si la dirección no la nombra.
+- [ ] Revisar los domicilios de Luján ya ubicados en Godoy Cruz: se corrigen volviendo a ubicarlos desde la ficha del cliente.
+- [x] "Mover al período anterior" pasa a "Mover a otro período": un modal para elegir el período (hacia atrás o adelante, entre los que tienen menú para la ciudad del pedido), vista previa con día y total, aviso si son más de dos períodos atrás y reabrir si está cerrado. `POST /api/v1/orders/:id/period` (`cycleId`, `preview`), que devuelve `periodsBack`. `/previous-period` queda y usa lo mismo.
+
 ## Estado del sistema 2: uso, errores y diagnóstico (2026-11-28)
 
 Plan: `docs/03-features/MONITOREO_PLAN.md`. Restricción: no sumar invocaciones de Vercel.

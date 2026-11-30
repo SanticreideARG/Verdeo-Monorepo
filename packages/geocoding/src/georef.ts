@@ -76,6 +76,8 @@ function streetWords(text: string): string {
 export class GeorefGeocodingProvider implements GeocodingProvider {
   public readonly key: string;
   private readonly places = new Map<string, GeorefPlace | null>();
+  /** Los departamentos de cada provincia, por nombre: se piden una vez por proceso. */
+  private readonly departments = new Map<string, string[]>();
 
   public constructor(
     private readonly next: GeocodingProvider,
@@ -89,13 +91,16 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
       const fromLink = await new LocationLinkGeocodingProvider().geocode(input);
       if (fromLink.length > 0) return fromLink;
     }
-    const { street } = searchableAddress(input.writtenAddress);
+    const { places: writtenPlaces, street } = searchableAddress(input.writtenAddress);
+    const hints = [...writtenPlaces, ...(input.placeHints ?? [])].filter((hint): hint is string =>
+      Boolean(hint?.trim()),
+    );
     // Sin número no hay altura que ubicar: Georef no aporta y queda para el siguiente.
     if (!/\d/.test(street)) return this.next.geocode(input);
 
     let candidates: GeocodingCandidate[];
     try {
-      candidates = await this.search(street, input.origin, input.area, input.locality);
+      candidates = await this.search(street, input.origin, input.area, input.locality, hints);
     } catch {
       // Georef caído o lento: no frena la ubicación, sigue el buscador siguiente.
       candidates = [];
@@ -124,13 +129,22 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
     origin: GeocodingInput['origin'],
     area?: GeocodingInput['area'],
     locality?: GeocodingInput['locality'],
+    hints: readonly string[] = [],
   ): Promise<GeocodingCandidate[]> {
     const points = area?.points ?? (origin ? [origin] : []);
     const reach = area?.radiusKm ?? MAX_DISTANCE_KM;
     const nearest = (row: { latitude: number; longitude: number }) =>
       Math.min(...points.map((point) => distanceKm(point, row)));
     // Una búsqueda por departamento: una región como el Alto Valle cae en más de uno.
-    const resolved = await Promise.all(points.map((point) => this.placeFor(point)));
+    /*
+     * Una ciudad de un solo origen se busca en toda la provincia, dentro del radio (2026-11-30).
+     * Acotada al departamento del origen, una dirección de Luján de Cuyo sólo podía salir en Godoy
+     * Cruz —donde cae el origen de Mendoza— y, si la calle existía ahí, salía segura. El Gran
+     * Mendoza son seis departamentos pegados; lo mismo pasa en cualquier ciudad con vecinas.
+     */
+    const resolved = (await Promise.all(points.map((point) => this.placeFor(point)))).map(
+      (place) => (place && !area ? { ...place, departmentId: null } : place),
+    );
     const places = new Map(
       resolved.flatMap((place) =>
         place ? [[`${place.provinceId}|${place.departmentId ?? ''}`, place] as const] : [],
@@ -144,7 +158,7 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
          * En una región, más de diez (2026-11-11): Plottier y Neuquén comparten departamento, y las
          * diez primeras eran siempre de Neuquén capital, que tiene la misma calle en varios tramos.
          */
-        url.searchParams.set('max', area ? '100' : '10');
+        url.searchParams.set('max', area || place?.departmentId === null ? '100' : '10');
         if (place) {
           url.searchParams.set('provincia', place.provinceId);
           if (place.departmentId) url.searchParams.set('departamento', place.departmentId);
@@ -164,7 +178,7 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
       return distanceKm(locality, row) <= nearest(row) + 0.5;
     };
     const seen = new Set<string>();
-    const found = bodies
+    const all = bodies
       .flatMap((body) => body.direcciones ?? [])
       .map((address) => ({
         address,
@@ -187,6 +201,33 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
         seen.add(key);
         return true;
       });
+
+    /*
+     * Si algo del domicilio nombra un departamento o una localidad (2026-11-30), sólo lo de ahí. Y
+     * si ahí Georef no tiene la dirección, nada: que siga el buscador siguiente antes que ofrecer
+     * la misma calle en el departamento de al lado como si fuera esa.
+     */
+    let found = all;
+    if (!area && hints.length > 0) {
+      const provinceIds = [...new Set([...places.values()].map((place) => place.provinceId))];
+      const departmentNames = (
+        await Promise.all(provinceIds.map((id) => this.departmentsOf(id)))
+      ).flat();
+      const provinceNames = new Set(
+        all.map((row) => placeWords(row.address.provincia?.nombre ?? '')),
+      );
+      const said = namedPlaces(hints, [
+        ...departmentNames,
+        ...all.map((row) => row.address.localidad_censal?.nombre ?? ''),
+      ]).filter((name) => !provinceNames.has(name));
+      if (said.length > 0) {
+        found = all.filter(
+          (row) =>
+            said.includes(placeWords(row.address.departamento?.nombre ?? '')) ||
+            said.includes(placeWords(row.address.localidad_censal?.nombre ?? '')),
+        );
+      }
+    }
 
     // Dos calles distintas con la misma altura ("Rivadavia" y "Comodoro Martín Rivadavia"): gana
     // la que se llama exactamente como se escribió. Si no hay una sola así, va a revisión.
@@ -223,6 +264,24 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
         sector: row.address.departamento?.nombre ?? undefined,
       };
     });
+  }
+
+  /** Los nombres de los departamentos de una provincia. Sin respuesta, ninguno (y no se recuerda). */
+  private async departmentsOf(provinceId: string): Promise<string[]> {
+    const known = this.departments.get(provinceId);
+    if (known) return known;
+    const url = new URL(`${BASE_URL}/departamentos`);
+    url.searchParams.set('provincia', provinceId);
+    url.searchParams.set('campos', 'nombre');
+    url.searchParams.set('max', '200');
+    try {
+      const body = (await this.getJson(url)) as { departamentos?: { nombre?: string | null }[] };
+      const names = (body.departamentos ?? []).flatMap((row) => (row.nombre ? [row.nombre] : []));
+      this.departments.set(provinceId, names);
+      return names;
+    } catch {
+      return [];
+    }
   }
 
   /** En qué provincia (y departamento, fuera de la Ciudad) cae el origen. */
@@ -278,6 +337,24 @@ export interface PlaceFinder {
   findAll(
     names: readonly string[],
   ): Promise<{ latitude: number; longitude: number; name: string }[]>;
+}
+
+/**
+ * Qué lugares de la lista nombran las pistas, en su forma comparable. Vale el nombre entero o su
+ * palabra distintiva: "Luján" nombra a "Luján de Cuyo", "Godoy" a "Godoy Cruz", "Heras" a "Las
+ * Heras". La palabra tiene que tener cuatro letras o más y no ser de relleno ("San", "Las").
+ */
+export function namedPlaces(hints: readonly string[], names: readonly string[]): string[] {
+  const haystack = ` ${hints.map((hint) => placeWords(hint).replace(/[^a-z0-9]+/g, ' ')).join(' ')} `;
+  const said = new Set<string>();
+  for (const name of names) {
+    const full = placeWords(name);
+    if (!full) continue;
+    const words = full.replace(/[^a-z0-9]+/g, ' ').trim();
+    const key = words.split(' ').find((word) => word.length >= 4 && !FILLER.has(word));
+    if (haystack.includes(` ${words} `) || (key && haystack.includes(` ${key} `))) said.add(full);
+  }
+  return [...said];
 }
 
 function placeWords(text: string): string {

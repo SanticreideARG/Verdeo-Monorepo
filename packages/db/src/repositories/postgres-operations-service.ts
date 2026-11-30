@@ -2902,18 +2902,25 @@ export class PostgresOperationsService {
                 },
               }
             : {}),
-          ...((locality?.name ?? geocodingSettings.cityContext ?? initialized.address.city)
+          /*
+           * La ciudad cargada en el domicilio antes que la referencia de la ciudad (2026-11-30): un
+           * domicilio de Luján de Cuyo se buscaba con la referencia de Mendoza y salía en Godoy Cruz.
+           */
+          ...((locality?.name ?? initialized.address.city ?? geocodingSettings.cityContext)
             ? {
                 cityHint:
                   locality?.name ??
-                  geocodingSettings.cityContext ??
                   initialized.address.city ??
+                  geocodingSettings.cityContext ??
                   undefined,
               }
             : {}),
           ...(initialized.address.locationUrl
             ? { locationUrl: initialized.address.locationUrl }
             : {}),
+          // Si la ciudad del domicilio o la zona nombran un departamento ("Luján"), se busca ahí y
+          // no en el de al lado (2026-11-30). La segunda línea (piso, depto) no viaja al mapa.
+          placeHints: [initialized.address.city, geocodingSettings.zoneName],
           requestId: initialized.requestId,
           writtenAddress: initialized.address.writtenAddress,
         }),
@@ -9627,6 +9634,38 @@ export class PostgresOperationsService {
     context: OperationsContext,
     preview = false,
   ) {
+    const [order] = await this.database
+      .select({ openAt: salesCycles.openAt })
+      .from(orders)
+      .innerJoin(salesCycles, eq(salesCycles.id, orders.salesCycleId))
+      .where(eq(orders.id, orderId))
+      .limit(1);
+    if (!order) throw new OperationsNotFoundError('No se encontró el pedido');
+    const [previous] = await this.database
+      .select({ id: salesCycles.id })
+      .from(salesCycles)
+      .where(lt(salesCycles.openAt, order.openAt))
+      .orderBy(desc(salesCycles.openAt))
+      .limit(1);
+    if (!previous) throw new OperationsConflictError('No hay un período anterior a este pedido');
+    return this.moveOrderToPeriod(orderId, previous.id, context, preview);
+  }
+
+  /**
+   * Mover un pedido a otro período, el que se elija (2026-11-30). Reemplaza al "sólo el anterior":
+   * a veces cae en uno que no es y hay que llevarlo dos semanas atrás o a la siguiente.
+   *
+   * `periodsBack` dice a cuántos períodos queda: 1 es el anterior, 0 nunca (es el mismo), negativo
+   * hacia adelante. La pantalla avisa cuando son más de dos hacia atrás: es reescribir semanas ya
+   * hechas. Un período cerrado no recibe pedidos: la vista previa lo dice (`closed`) para ofrecer
+   * reabrirlo.
+   */
+  public async moveOrderToPeriod(
+    orderId: string,
+    cycleId: string,
+    context: OperationsContext,
+    preview = false,
+  ) {
     return this.inTransactionOrPreview(preview, async (transaction) => {
       const [order] = await transaction
         .select({
@@ -9649,21 +9688,39 @@ export class PostgresOperationsService {
           'Sólo se mueven pedidos en borrador, confirmados o listos',
         );
 
+      if (cycleId === order.cycleId)
+        throw new OperationsConflictError('El pedido ya está en ese período');
       const [previous] = await transaction
         .select({
           alias: salesCycles.alias,
           closeAt: salesCycles.closeAt,
           id: salesCycles.id,
+          openAt: salesCycles.openAt,
           status: salesCycles.status,
         })
         .from(salesCycles)
-        .where(lt(salesCycles.openAt, order.openAt))
-        .orderBy(desc(salesCycles.openAt))
+        .where(eq(salesCycles.id, cycleId))
         .limit(1);
-      if (!previous) throw new OperationsConflictError('No hay un período anterior a este pedido');
+      if (!previous) throw new OperationsNotFoundError('No se encontró el período');
+      // A cuántos períodos queda: los que hay entre los dos, contando el de destino.
+      const backwards = previous.openAt < order.openAt;
+      const [between] = await transaction
+        .select({ count: sql<number>`count(*)::int` })
+        .from(salesCycles)
+        .where(
+          backwards
+            ? and(gte(salesCycles.openAt, previous.openAt), lt(salesCycles.openAt, order.openAt))
+            : and(gt(salesCycles.openAt, order.openAt), lte(salesCycles.openAt, previous.openAt)),
+        );
+      const periodsBack = (backwards ? 1 : -1) * Math.max(1, between?.count ?? 1);
       if (previous.status === 'CLOSED') {
         if (preview)
-          return { closed: true as const, cycleAlias: previous.alias, cycleId: previous.id };
+          return {
+            closed: true as const,
+            cycleAlias: previous.alias,
+            cycleId: previous.id,
+            periodsBack,
+          };
         throw new OperationsConflictError(
           `${previous.alias} está cerrado: reabrilo antes de mover el pedido`,
         );
@@ -9758,6 +9815,7 @@ export class PostgresOperationsService {
         cycleId: previous.id,
         deliveryDate,
         id: orderId,
+        periodsBack,
         previousDeliveryDate: order.deliveryDate,
         previousTotalMinor: order.totalMinor,
         publicNumber: order.publicNumber,
