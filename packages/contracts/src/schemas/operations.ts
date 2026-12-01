@@ -1372,6 +1372,26 @@ export const KitchenSummaryResponseSchema = z.object({
       }),
     )
     .default([]),
+  /**
+   * Las viandas del stock de otro período vendidas en éste, con etiqueta con el nombre de quien
+   * las compra (2026-11-30): en Cocina van con los Especiales, como un Intuitivo, porque se arman
+   * distinto a las demás. Ya están cocinadas: no suman a `totalUnits` ni a los platos.
+   */
+  namedStock: z
+    .array(
+      z.object({
+        customerDisplayName: z.string(),
+        dietaryInstructions: z.array(z.string()).default([]),
+        familyName: z.string(),
+        orderId: UuidSchema.optional(),
+        orderPublicNumber: z.string(),
+        quantityUnits: z.number().int(),
+        /** El período en que se cocinó ("Noviembre 4"). */
+        stockLabel: z.string(),
+        variantName: z.string(),
+      }),
+    )
+    .default([]),
   totalOrders: z.number().int(),
   totalUnits: z.number().int(),
 });

@@ -432,12 +432,41 @@ describe('GeorefGeocodingProvider en una ciudad con departamentos vecinos', () =
                   'Maipú',
                 ].map((nombre) => ({ nombre })),
               })
-            : json({ cantidad: direcciones.length, direcciones }),
+            : url.pathname.endsWith('/localidades')
+              ? json({
+                  localidades:
+                    url.searchParams.get('nombre') === 'Chacras de Coria'
+                      ? [{ departamento: { nombre: 'Luján de Cuyo' }, nombre: 'Chacras de Coria' }]
+                      : [],
+                })
+              : json({ cantidad: direcciones.length, direcciones }),
       ),
     );
   }
   const mendoza = (extra: Record<string, unknown> = {}) =>
     entrada({ origin: MENDOZA, writtenAddress: 'Belgrano 500', ...extra });
+
+  it('una localidad que no es departamento lleva al suyo: Chacras de Coria es Luján', async () => {
+    const provider = new GeorefGeocodingProvider(
+      siguiente().provider,
+      mendozaFetch([godoyCruz, lujan]) as unknown as typeof fetch,
+    );
+    const candidates = await provider.geocode(
+      mendoza({ writtenAddress: 'Belgrano 500, Chacras de Coria' }),
+    );
+    expect(candidates).toEqual([expect.objectContaining({ confidence: 0.95, latitude: -33.035 })]);
+  });
+
+  it('las abreviaturas de Georef no impiden la coincidencia exacta ("GRL VIAMONTE")', async () => {
+    const viamonte = { ...lujan, calle: { nombre: 'GRL VIAMONTE' } };
+    const diamante = { ...godoyCruz, calle: { nombre: 'RIO DIAMANTE' } };
+    const provider = new GeorefGeocodingProvider(
+      siguiente().provider,
+      mendozaFetch([diamante, viamonte]) as unknown as typeof fetch,
+    );
+    const candidates = await provider.geocode(mendoza({ writtenAddress: 'Viamonte 500' }));
+    expect(candidates.find((candidate) => candidate.confidence === 0.95)?.latitude).toBe(-33.035);
+  });
 
   it('busca en toda la provincia, no sólo en el departamento del origen', async () => {
     const fetchImpl = mendozaFetch([godoyCruz]);

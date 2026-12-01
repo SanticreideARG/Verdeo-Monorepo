@@ -372,6 +372,17 @@ export interface KitchenSummary {
   generatedAt: string;
   /** El stock para la venta del período: se cocina, pero no es de ningún pedido. */
   stock: { familyName: string; quantityUnits: number; variantName: string }[];
+  /** Del stock de otro período con el nombre de quien lo compra: va con los Especiales. */
+  namedStock?: {
+    customerDisplayName: string;
+    dietaryInstructions: string[];
+    familyName: string;
+    orderId?: string;
+    orderPublicNumber: string;
+    quantityUnits: number;
+    stockLabel: string;
+    variantName: string;
+  }[];
   totalOrders: number;
   totalUnits: number;
 }

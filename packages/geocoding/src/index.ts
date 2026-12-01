@@ -292,7 +292,12 @@ export class GoogleMapsGeocodingProvider implements GeocodingProvider {
      * el recuadro de Mendoza, Google devolvía la de Godoy Cruz aunque el domicilio fuera de Luján.
      */
     const plain = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    const hint = input.cityHint?.replace(/,?\s*argentina\s*$/i, '').trim();
+    // La ciudad del domicilio o, si no hay, la zona cuando es un lugar ("Luján"; "Zona Sur" no).
+    const placeHint = (input.placeHints ?? []).find(
+      (text): text is string =>
+        Boolean(text?.trim()) && !/\d/.test(text ?? '') && !/^\s*zona\b/i.test(text ?? ''),
+    );
+    const hint = (placeHint ?? input.cityHint)?.replace(/,?\s*argentina\s*$/i, '').trim();
     const namesHint = hint ? plain(input.writtenAddress).includes(plain(hint)) : true;
     url.searchParams.set(
       'address',

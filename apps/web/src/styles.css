@@ -13884,6 +13884,10 @@ body:has(.modal-backdrop) .assistant-launcher.is-operator.is-saying {
   list-style: none;
   font-size: 0.9rem;
 }
+/* Del stock con nombre (2026-11-30): ya cocinado, se distingue con la cursiva del renglón. */
+.kitchen-special-stock ul {
+  font-style: italic;
+}
 .kitchen-specials-head {
   display: flex;
   flex-wrap: wrap;

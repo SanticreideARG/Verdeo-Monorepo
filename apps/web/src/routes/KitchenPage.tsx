@@ -452,12 +452,12 @@ export function KitchenPage() {
                        * Copiar todo para mandarlo a cocina por WhatsApp (pedido 2026-11-18): copiar
                        * la lista a mano traía la sangría de las viñetas delante de cada plato.
                        */}
-                      {kitchen.custom.length > 0 ? (
+                      {kitchen.custom.length > 0 || (kitchen.namedStock ?? []).length > 0 ? (
                         <button
                           className="button button-secondary"
                           onClick={() => {
                             void navigator.clipboard
-                              .writeText(specialsText(kitchen.custom))
+                              .writeText(specialsText(kitchen.custom, kitchen.namedStock ?? []))
                               .then(() => showToast('Especiales copiados. Pegalos en WhatsApp.'))
                               .catch(() => showToast('No se pudo copiar. Probá de nuevo.'));
                           }}
@@ -485,6 +485,31 @@ export function KitchenPage() {
                             {pickedDishes(item).map((dish, index) => (
                               <li key={`${dishLabel(dish)}-${String(index)}`}>{dishLabel(dish)}</li>
                             ))}
+                          </ul>
+                          {item.dietaryInstructions.length ? (
+                            <p className="mt-2 text-sm font-semibold text-red-800">
+                              {item.dietaryInstructions.join(' · ')}
+                            </p>
+                          ) : null}
+                        </div>
+                      ))}
+                      {/*
+                       * Del stock de otro período, vendido con el nombre de quien lo compra
+                       * (2026-11-30): se arma como un especial, pero ya está cocinado.
+                       */}
+                      {(kitchen.namedStock ?? []).map((item) => (
+                        <div
+                          className="kitchen-special-stock"
+                          key={`stock-${item.orderPublicNumber}-${item.familyName}-${item.variantName}`}
+                        >
+                          <strong>
+                            {item.variantName} {item.customerDisplayName}
+                            {item.quantityUnits > 1 ? ` × ${String(item.quantityUnits)}` : ''}
+                          </strong>
+                          <ul>
+                            <li>
+                              {item.familyName} · stock {item.stockLabel} (ya cocinado)
+                            </li>
                           </ul>
                           {item.dietaryInstructions.length ? (
                             <p className="mt-2 text-sm font-semibold text-red-800">

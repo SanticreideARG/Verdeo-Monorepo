@@ -265,6 +265,19 @@ describe('mover un pedido al período anterior', () => {
     );
     await client.exec(`update orders set status = 'CONFIRMED' where id = '${order.id}'`);
 
+    // En Cocina va con los Especiales, con el nombre y de qué stock es, sin sumar a lo que se
+    // cocina (2026-11-30).
+    const kitchen = await operations.kitchenSummary(NEW_CYCLE);
+    expect(kitchen.namedStock).toEqual([
+      expect.objectContaining({
+        customerDisplayName: 'María Pérez',
+        quantityUnits: 1,
+        stockLabel: 'Semana 1',
+        variantName: '250',
+      }),
+    ]);
+    expect(kitchen.totalUnits).toBe(0);
+
     const labels = await operations.cycleLabels(NEW_CYCLE);
     expect(labels).toEqual([
       expect.objectContaining({ customerDisplayName: 'María Pérez', stockLabel: 'Semana 1' }),

@@ -49,4 +49,24 @@ describe('especiales para WhatsApp (2026-11-18)', () => {
       '400 Fabiana Carbajal\nSin cebolla · Sin sal',
     );
   });
+
+  it('suma las viandas del stock con nombre, con de qué stock son (2026-11-30)', () => {
+    const text = specialsText(
+      [],
+      [
+        {
+          customerDisplayName: 'Santi Creide',
+          dietaryInstructions: [],
+          familyName: 'Menú Nuevo Keto',
+          orderPublicNumber: 'MZA-9',
+          quantityUnits: 1,
+          stockLabel: 'Noviembre 4',
+          variantName: '250',
+        },
+      ],
+    );
+    expect(text).toBe(
+      ['250 Santi Creide', 'Menú Nuevo Keto · stock Noviembre 4 (ya cocinado)'].join('\n'),
+    );
+  });
 });

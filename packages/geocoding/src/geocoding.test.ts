@@ -114,9 +114,24 @@ describe('GoogleMapsGeocodingProvider', () => {
       cityHint: 'Luján de Cuyo',
       writtenAddress: 'Belgrano 500, Lujan de Cuyo',
     });
+    // Sin ciudad en el domicilio, la zona si es un lugar; "Zona Sur" no lo es.
+    await provider.geocode({
+      ...base,
+      cityHint: 'Mendoza',
+      placeHints: [null, 'Luján'],
+      writtenAddress: 'Belgrano 500',
+    });
+    await provider.geocode({
+      ...base,
+      cityHint: 'Mendoza',
+      placeHints: [null, 'Zona Sur'],
+      writtenAddress: 'Belgrano 500',
+    });
     expect(urls.map((url) => url.searchParams.get('address'))).toEqual([
       'Belgrano 500, Luján de Cuyo',
       'Belgrano 500, Lujan de Cuyo',
+      'Belgrano 500, Luján',
+      'Belgrano 500, Mendoza',
     ]);
   });
 

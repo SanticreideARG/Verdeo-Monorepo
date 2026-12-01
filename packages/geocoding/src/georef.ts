@@ -49,18 +49,36 @@ const FILLER = new Set([
   'presidente',
   'san',
   'santa',
+  // Cómo abrevia Georef los cargos (2026-11-30): "GRL VIAMONTE" es "Viamonte", "TTE CNL BELTRAN"
+  // es "Beltrán". Sin esto, la calle escrita nunca coincidía exacta y no había una segura.
+  'alte',
+  'brig',
+  'cap',
+  'cnel',
+  'cnl',
+  'cmte',
+  'cte',
+  'gdor',
+  'grl',
+  'ing',
+  'pte',
+  'sgto',
+  'tte',
 ]);
 
 function streetWords(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]/g, ' ')
-    .split(/\s+/)
-    .filter((word) => word.length > 0 && !FILLER.has(word) && !/^\d+$/.test(word))
-    .sort()
-    .join(' ');
+  return (
+    text
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, ' ')
+      .split(/\s+/)
+      // Las iniciales ("J M BELGRANO") tampoco distinguen: "Belgrano" es esa calle.
+      .filter((word) => word.length > 1 && !FILLER.has(word) && !/^\d+$/.test(word))
+      .sort()
+      .join(' ')
+  );
 }
 
 /**
@@ -78,6 +96,8 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
   private readonly places = new Map<string, GeorefPlace | null>();
   /** Los departamentos de cada provincia, por nombre: se piden una vez por proceso. */
   private readonly departments = new Map<string, string[]>();
+  /** El departamento de una localidad por su nombre ("Chacras de Coria" → Luján de Cuyo). */
+  private readonly localityDepartment = new Map<string, string | null>();
 
   public constructor(
     private readonly next: GeocodingProvider,
@@ -216,10 +236,24 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
       const provinceNames = new Set(
         all.map((row) => placeWords(row.address.provincia?.nombre ?? '')),
       );
-      const said = namedPlaces(hints, [
-        ...departmentNames,
-        ...all.map((row) => row.address.localidad_censal?.nombre ?? ''),
-      ]).filter((name) => !provinceNames.has(name));
+      /*
+       * Una localidad que no es departamento (2026-11-30): "Chacras de Coria", "Vistalba" o
+       * "Perdriel" son de Luján de Cuyo, pero Georef no las nombra en la dirección encontrada.
+       */
+      const fromLocalities = (
+        await Promise.all(
+          provinceIds.flatMap((id) => hintPlaces(hints).map((name) => this.departmentOf(id, name))),
+        )
+      ).filter((name): name is string => Boolean(name));
+      const said = [
+        ...new Set([
+          ...namedPlaces(hints, [
+            ...departmentNames,
+            ...all.map((row) => row.address.localidad_censal?.nombre ?? ''),
+          ]),
+          ...fromLocalities.map(placeWords),
+        ]),
+      ].filter((name) => !provinceNames.has(name));
       if (said.length > 0) {
         found = all.filter(
           (row) =>
@@ -264,6 +298,36 @@ export class GeorefGeocodingProvider implements GeocodingProvider {
         sector: row.address.departamento?.nombre ?? undefined,
       };
     });
+  }
+
+  /** El departamento de la localidad que se llama así en esa provincia, si hay una sola. */
+  private async departmentOf(provinceId: string, name: string): Promise<string | null> {
+    const key = `${provinceId}|${placeWords(name)}`;
+    if (this.localityDepartment.has(key)) return this.localityDepartment.get(key) ?? null;
+    const url = new URL(`${BASE_URL}/localidades`);
+    url.searchParams.set('nombre', name);
+    url.searchParams.set('provincia', provinceId);
+    url.searchParams.set('campos', 'nombre,departamento.nombre');
+    url.searchParams.set('max', '10');
+    try {
+      const body = (await this.getJson(url)) as {
+        localidades?: {
+          departamento?: { nombre?: string | null } | null;
+          nombre?: string | null;
+        }[];
+      };
+      const departments = new Set(
+        (body.localidades ?? [])
+          .filter((row) => placeWords(row.nombre ?? '') === placeWords(name))
+          .map((row) => row.departamento?.nombre)
+          .filter((department): department is string => Boolean(department)),
+      );
+      const department = departments.size === 1 ? ([...departments][0] ?? null) : null;
+      this.localityDepartment.set(key, department);
+      return department;
+    } catch {
+      return null;
+    }
   }
 
   /** Los nombres de los departamentos de una provincia. Sin respuesta, ninguno (y no se recuerda). */
@@ -355,6 +419,21 @@ export function namedPlaces(hints: readonly string[], names: readonly string[]):
     if (haystack.includes(` ${words} `) || (key && haystack.includes(` ${key} `))) said.add(full);
   }
   return [...said];
+}
+
+/**
+ * Los tramos de las pistas que pueden ser una localidad: sin números, sin "Zona …", y no más de
+ * cuatro (cada uno es una consulta a Georef, que se recuerda).
+ */
+function hintPlaces(hints: readonly string[]): string[] {
+  return [
+    ...new Set(
+      hints
+        .flatMap((hint) => hint.split(','))
+        .map((part) => part.trim())
+        .filter((part) => part.length >= 4 && !/\d/.test(part) && !/^zona\b/i.test(part)),
+    ),
+  ].slice(0, 4);
 }
 
 function placeWords(text: string): string {

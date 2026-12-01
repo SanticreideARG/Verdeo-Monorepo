@@ -1,7 +1,12 @@
 import * as XLSX from 'xlsx';
 import { describe, expect, it } from 'vitest';
 
-import { buildProductionExcel, type ProductionReport } from './production-export.js';
+import {
+  buildProductionExcel,
+  buildProductionPrintHtml,
+  buildProductionWhatsAppText,
+  type ProductionReport,
+} from './production-export.js';
 
 const report: ProductionReport = {
   actuals: [],
@@ -75,6 +80,29 @@ describe('tags en la planilla de producción (2026-11-28)', () => {
       range: 1,
     });
     expect(rows[0]).toMatchObject({ '☐': '☐', Cliente: 'Lola', Viandas: 'Keto 250 × 1' });
+  });
+});
+
+describe('stock con nombre en la planilla de producción (2026-11-30)', () => {
+  const conStock = {
+    ...report,
+    namedStock: [
+      {
+        customerDisplayName: 'Santi Creide',
+        familyName: 'Menú Nuevo Keto',
+        orderPublicNumber: 'MZA-9',
+        quantityUnits: 1,
+        stockLabel: 'Noviembre 4',
+        variantName: '250',
+      },
+    ],
+  };
+  it('va en su hoja, en WhatsApp y en la impresión, como ya cocinado', () => {
+    expect(read(buildProductionExcel(conStock)).SheetNames).toContain('Del stock con nombre');
+    expect(buildProductionWhatsAppText(conStock)).toContain(
+      '• 250 Santi Creide — Menú Nuevo Keto, stock Noviembre 4',
+    );
+    expect(buildProductionPrintHtml(conStock)).toContain('Del stock, con nombre (ya cocinado)');
   });
 });
 

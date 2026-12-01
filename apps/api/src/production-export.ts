@@ -35,6 +35,15 @@ export interface ProductionReport {
   stock?: readonly { familyName: string; quantityUnits: number; variantName: string }[];
   /** "Parcial (martes 20:00)", "Final" o "Consolidado al momento". */
   subtitle: string;
+  /** Del stock de otro período, con el nombre de quien lo compra: va con los Especiales. */
+  namedStock?: readonly {
+    customerDisplayName: string;
+    familyName: string;
+    orderPublicNumber: string;
+    quantityUnits: number;
+    stockLabel: string;
+    variantName: string;
+  }[];
   /** Los pedidos de cada tag que sale en esta planilla (2026-11-28). */
   tagged?: readonly {
     checkColumn: boolean;
@@ -479,6 +488,26 @@ export function buildProductionExcel(report: ProductionReport): ArrayBuffer {
     );
   }
 
+  // Del stock con nombre (2026-11-30): ya cocinado, en su hoja para no sumarse a los Intuitivos.
+  if ((report.namedStock ?? []).length > 0) {
+    XLSX.utils.book_append_sheet(
+      workbook,
+      sheetWithTitle(
+        `${title} — Del stock, con nombre`,
+        (report.namedStock ?? []).map((item) => ({
+          Pedido: item.orderPublicNumber,
+          Cliente: item.customerDisplayName,
+          Variedad: `${item.familyName} ${item.variantName}`,
+          Unidades: item.quantityUnits,
+          Stock: `${item.stockLabel} (ya cocinado)`,
+        })),
+        [12, 30, 24, 10, 28],
+        [],
+      ),
+      'Del stock con nombre',
+    );
+  }
+
   // Una hoja por tag que sale en la planilla (2026-11-28), con la casilla si el tag la pide.
   for (const group of report.tagged ?? []) {
     if (group.orders.length === 0) continue;
@@ -539,6 +568,15 @@ export function buildProductionWhatsAppText(report: ProductionReport): string {
     for (const item of custom) {
       lines.push(
         `• #${item.sequence} ${item.familyName} ${item.variantName} × ${item.quantityUnits} — ${item.customerDisplayName}: ${dishesWithOrigin(item).join(', ')}`,
+      );
+    }
+  }
+
+  if ((report.namedStock ?? []).length > 0) {
+    lines.push('', '*Del stock, con nombre (ya cocinado)*');
+    for (const item of report.namedStock ?? []) {
+      lines.push(
+        `• ${item.variantName} ${item.customerDisplayName} — ${item.familyName}, stock ${item.stockLabel}${item.quantityUnits > 1 ? ` × ${String(item.quantityUnits)}` : ''}`,
       );
     }
   }
@@ -651,6 +689,19 @@ export function buildProductionPrintHtml(report: ProductionReport): string {
       ? `<h2>Intuitivos</h2><table>
     <thead><tr><th>#</th><th>Variedad</th><th>Unidades</th><th>Cliente</th><th>Composición</th></tr></thead>
     <tbody>${customRows}</tbody>
+  </table>`
+      : ''
+  }
+  ${
+    (report.namedStock ?? []).length > 0
+      ? `<h2>Del stock, con nombre (ya cocinado)</h2><table>
+    <thead><tr><th>Pedido</th><th>Cliente</th><th>Variedad</th><th>Unidades</th><th>Stock</th></tr></thead>
+    <tbody>${(report.namedStock ?? [])
+      .map(
+        (item) =>
+          `<tr><td>${escape(item.orderPublicNumber)}</td><td>${escape(item.customerDisplayName)}</td><td>${escape(`${item.familyName} ${item.variantName}`)}</td><td>${String(item.quantityUnits)}</td><td>${escape(item.stockLabel)}</td></tr>`,
+      )
+      .join('')}</tbody>
   </table>`
       : ''
   }

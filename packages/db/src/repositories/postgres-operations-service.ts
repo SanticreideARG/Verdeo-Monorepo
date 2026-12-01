@@ -10381,6 +10381,8 @@ export class PostgresOperationsService {
            * (2026-11-28). Sólo para las etiquetas de vianda: no se cocinan de nuevo.
            */
           namedStock?: boolean | undefined;
+          /** Sólo esas viandas del stock con nombre: los Especiales de Cocina (2026-11-30). */
+          onlyNamedStock?: boolean | undefined;
           operatingSiteId?: string | null | undefined;
           zone?: string | undefined;
         }
@@ -10440,9 +10442,11 @@ export class PostgresOperationsService {
                 : inArray(orders.status, ['CONFIRMED', 'READY', 'DELIVERED']),
               // Lo que sale de un lote de stock ya está cocinado: no se cocina. La etiqueta con
               // el nombre de quien lo compra, sí (salvo que se haya desmarcado en el ítem).
-              filter.namedStock
-                ? or(isNull(orderItems.stockLotId), eq(orderItems.nameLabel, true))
-                : isNull(orderItems.stockLotId),
+              filter.onlyNamedStock
+                ? and(isNotNull(orderItems.stockLotId), eq(orderItems.nameLabel, true))
+                : filter.namedStock
+                  ? or(isNull(orderItems.stockLotId), eq(orderItems.nameLabel, true))
+                  : isNull(orderItems.stockLotId),
             ),
       )
       .orderBy(asc(orders.publicNumber));
@@ -10933,9 +10937,41 @@ export class PostgresOperationsService {
      * (se ve en Intuitivos y excepciones); además, cada tag que sale tiene su lista de pedidos,
      * porque una vianda fija se suma con las demás y el tag no se vería.
      */
+    /*
+     * La vianda del stock vendida con el nombre de quien la compra (2026-11-30): en Cocina va con
+     * los Especiales ("250 Santi · Keto · stock Noviembre 4"), porque se arma aparte. No se cocina.
+     */
+    const stockLines = await this.loadKitchenLines({
+      cycleId,
+      onlyNamedStock: true,
+      operatingSiteId,
+      ...(deliveryRunId ? { deliveryRunId } : {}),
+    });
     const lineTags = await tagsByOrder(this.database, [
-      ...new Set(cooking.map((line) => line.orderId)),
+      ...new Set([...cooking, ...stockLines].map((line) => line.orderId)),
     ]);
+    const withNameTags = (line: { customerDisplayName: string; orderId: string }) => {
+      const extra = (lineTags.get(line.orderId) ?? [])
+        .filter((tag) => tag.productionSheet === 'NAME')
+        .map((tag) => tag.name);
+      return extra.length > 0
+        ? `${line.customerDisplayName} · ${extra.join(' · ')}`
+        : line.customerDisplayName;
+    };
+    const namedStock = stockLines
+      .map((line) => ({
+        customerDisplayName: withNameTags(line),
+        dietaryInstructions: [...line.dietaryInstructions],
+        familyName: line.familyName,
+        orderId: line.orderId,
+        orderPublicNumber: line.orderPublicNumber,
+        quantityUnits: line.quantityUnits,
+        stockLabel: line.stockLabel ?? '',
+        variantName: line.variantName,
+      }))
+      .sort((left, right) =>
+        left.customerDisplayName.localeCompare(right.customerDisplayName, 'es-AR'),
+      );
     const toCook = cooking.map((line) => {
       const extra = (lineTags.get(line.orderId) ?? [])
         .filter((tag) => tag.productionSheet === 'NAME')
@@ -10995,6 +11031,7 @@ export class PostgresOperationsService {
     return {
       ...buildKitchenSummary(toCook),
       cycle,
+      namedStock,
       tagged,
       familyOrder: familyRows.map((row) => row.name),
       frozenAt: null as Date | null,

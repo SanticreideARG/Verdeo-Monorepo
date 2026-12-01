@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-11-30-stock-en-especiales',
+    body: `Cocina: la vianda del stock de una semana anterior vendida en ésta sale en "Especiales", como un Intuitivo, con el nombre de quien la compra y de qué stock es ("250 Santi Creide · Keto · stock Noviembre 4"). También en "Copiar especiales" y en la planilla de producción. Ya está cocinada: no suma a lo que hay que cocinar. Ubicar domicilios en Mendoza: ahora se reconocen las localidades de Luján (Chacras de Coria, Vistalba, Perdriel…).`,
+  },
+  {
     key: '2026-11-30-mover-a-otro-periodo',
     body: `Pedidos: "Mover al período anterior" pasa a ser "Mover a otro período". Abre una ventana para elegir a cuál, hacia atrás o hacia adelante, muestra el día de reparto y el total que van a quedar, y avisa si el elegido está a más de dos períodos atrás.`,
   },

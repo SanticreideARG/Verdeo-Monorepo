@@ -199,7 +199,12 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
   - Georef, en una ciudad de un solo origen, busca en toda la provincia dentro del radio. Si la dirección, la ciudad del domicilio o la zona nombran un departamento o una localidad ("Luján" → Luján de Cuyo), sólo ofrece lo de ahí; si ahí no la tiene, sigue con el buscador siguiente.
   - Sin nada que diga el departamento, la misma calle en dos vecinos va a revisión en vez de aceptarse sola.
   - La pista de ciudad pasa a ser la del domicilio antes que la "Referencia de la ciudad". Google suma esa ciudad a la búsqueda si la dirección no la nombra.
+- [x] Segunda vuelta (2026-11-30), probada contra Georef real con direcciones inventadas y origen en Godoy Cruz:
+  - Las localidades que no son departamento ("Chacras de Coria", "Vistalba", "Perdriel", "Mayor Drummond") se reconocen: Georef `/localidades` dice su departamento (Luján de Cuyo).
+  - Las abreviaturas de Georef ("GRL", "TTE CNL", "J M") ya no impiden la coincidencia exacta: "Viamonte 3500, Chacras de Coria" sale segura en Luján.
+  - Google (si hay clave de Maps) suma la ciudad del domicilio o, si no hay, el nombre de la zona cuando es un lugar ("Luján"; "Zona Sur" no).
 - [ ] Revisar los domicilios de Luján ya ubicados en Godoy Cruz: se corrigen volviendo a ubicarlos desde la ficha del cliente.
+- [x] Stock con nombre en Cocina: la vianda del stock vendida con el nombre de quien la compra sale en "Especiales" como un Intuitivo ("250 Santi Creide" · "Menú Nuevo Keto · stock Noviembre 4 (ya cocinado)"), en "Copiar especiales", y en la planilla exportada (hoja "Del stock con nombre", WhatsApp e impresión). No suma a lo que se cocina ni a los platos. `kitchenSummary.namedStock`.
 - [x] "Mover al período anterior" pasa a "Mover a otro período": un modal para elegir el período (hacia atrás o adelante, entre los que tienen menú para la ciudad del pedido), vista previa con día y total, aviso si son más de dos períodos atrás y reabrir si está cerrado. `POST /api/v1/orders/:id/period` (`cycleId`, `preview`), que devuelve `periodsBack`. `/previous-period` queda y usa lo mismo.
 
 ## Estado del sistema 2: uso, errores y diagnóstico (2026-11-28)
