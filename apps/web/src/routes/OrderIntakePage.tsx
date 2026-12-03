@@ -395,6 +395,10 @@ export function OrderIntakePage() {
   const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
   const navigate = useNavigate();
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef<string | null>(null);
+  const cursorRef = useRef<string | null>(null);
+  const listEndRef = useRef<HTMLDivElement>(null);
   // Los totales de todo lo filtrado, para el pie cuando la lista está partida (2026-10-28).
   const [listSummary, setListSummary] = useState<OrderListSummary | null>(null);
   // Qué pasó, qué hacer y si tiene sentido reintentar, separado de las confirmaciones.
@@ -516,20 +520,66 @@ export function OrderIntakePage() {
    * conservan para no perder de vista la fila donde estabas.
    */
   async function loadMore(cursor: string) {
-    const params = new URLSearchParams({ cursor });
-    if (periodId && !search.trim()) params.set('cycleId', periodId);
-    if (search.trim()) params.set('search', search.trim());
-    if (statusFilter === PENDING_FILTER) params.set('statuses', PENDING_STATUSES);
-    else if (statusFilter) params.set('status', statusFilter);
-    const response = await apiRequest(`/api/v1/orders?${params.toString()}`);
-    if (!response.ok) {
-      setError(await describeResponse(response));
-      return;
+    // Una sola página a la vez: el scroll avisa muchas veces seguidas.
+    if (loadingMoreRef.current === cursor) return;
+    loadingMoreRef.current = cursor;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams({ cursor });
+      if (periodId && !search.trim()) params.set('cycleId', periodId);
+      if (search.trim()) params.set('search', search.trim());
+      if (statusFilter === PENDING_FILTER) params.set('statuses', PENDING_STATUSES);
+      else if (statusFilter) params.set('status', statusFilter);
+      const response = await apiRequest(`/api/v1/orders?${params.toString()}`);
+      // Si mientras tanto cambió el filtro, la lista volvió a empezar: esta página ya no va.
+      if (cursorRef.current !== cursor) return;
+      if (!response.ok) {
+        setError(await describeResponse(response));
+        return;
+      }
+      const body = (await response.json()) as {
+        items: OrderSummary[];
+        nextCursor: string | null;
+      };
+      setOrders((current) => [...current, ...body.items]);
+      setNextCursor(body.nextCursor);
+    } finally {
+      loadingMoreRef.current = null;
+      setLoadingMore(false);
     }
-    const body = (await response.json()) as { items: OrderSummary[]; nextCursor: string | null };
-    setOrders((current) => [...current, ...body.items]);
-    setNextCursor(body.nextCursor);
   }
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
+  cursorRef.current = nextCursor;
+
+  /*
+   * La lista se carga sola al bajar (2026-12-03): cuando el final asoma, pide los 30 siguientes,
+   * y así hasta el último. Como en Clientes, escucha cualquier scroll (la página o la tabla) y no
+   * un IntersectionObserver, que en una pestaña en segundo plano no avisa. El botón queda por si
+   * el scroll no alcanza (una lista corta en una pantalla alta se completa sola igual).
+   */
+  useEffect(() => {
+    if (!nextCursor) return;
+    const check = () => {
+      const end = listEndRef.current;
+      if (!end) return;
+      let bottom = window.innerHeight;
+      for (let node = end.parentElement; node; node = node.parentElement) {
+        const overflow = getComputedStyle(node).overflowY;
+        if (
+          (overflow === 'auto' || overflow === 'scroll') &&
+          node.scrollHeight > node.clientHeight
+        ) {
+          bottom = Math.min(bottom, node.getBoundingClientRect().bottom);
+          break;
+        }
+      }
+      if (end.getBoundingClientRect().top < bottom + 400) void loadMoreRef.current(nextCursor);
+    };
+    document.addEventListener('scroll', check, { capture: true, passive: true });
+    check();
+    return () => document.removeEventListener('scroll', check, { capture: true });
+  }, [nextCursor]);
 
   /** El tilde de cobrado, en la misma lista. Actualiza la fila en el lugar: recargar la lista
    * paginada devolvería al principio y perdería de vista justo la fila recién tildada. */
@@ -2817,13 +2867,15 @@ export function OrderIntakePage() {
                 }
               : {})}
           />
+          <div aria-hidden="true" ref={listEndRef} />
           {nextCursor ? (
             <button
               className="button button-secondary mt-4"
+              disabled={loadingMore}
               onClick={() => void loadMore(nextCursor)}
               type="button"
             >
-              Cargar más
+              {loadingMore ? 'Cargando…' : 'Cargar más'}
             </button>
           ) : null}
           {/*

@@ -59,6 +59,17 @@ describe('loadFeedCards', () => {
     ]);
   });
 
+  it('no cuenta el grupo de repetidos marcado "No volver a mostrar"', async () => {
+    const { duplicateGroupKey } = await import('./duplicateDismissals.js');
+    responses['/api/v1/orders/duplicates'] = {
+      groups: [{ orders: [{ id: 'a' }, { id: 'b' }] }, { orders: [{ id: 'c' }, { id: 'd' }] }],
+    };
+    responses['/api/v1/feed/cards/hidden'] = { keys: [duplicateGroupKey(['b', 'a'])] };
+    const cards = await loadFeedCards(['orders.read']);
+    expect(cards.map((card) => card.key)).toEqual(['duplicados:1']);
+    delete responses['/api/v1/feed/cards/hidden'];
+  });
+
   it('sin permisos no pide nada ni muestra nada', async () => {
     expect(await loadFeedCards([])).toEqual([]);
   });

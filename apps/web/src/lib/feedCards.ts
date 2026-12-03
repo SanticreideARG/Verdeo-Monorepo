@@ -1,5 +1,6 @@
 import { apiRequest } from './api.js';
 import { addDaysIso, todayInOperation } from './dates.js';
+import { duplicateGroupKey, hiddenDuplicateKeys } from './duplicateDismissals.js';
 import { inboundAdvice, inboundTone, inboundToneLabel, type InboundTracking } from './system.js';
 
 /**
@@ -33,7 +34,9 @@ export async function loadFeedCards(permissions: readonly string[]): Promise<Fee
   const tomorrow = addDaysIso(today, 1);
 
   const [duplicates, inbound, drafts, calendar, chat, tips, inboundSignal] = await Promise.all([
-    can('orders.read') ? json<{ groups: unknown[] }>('/api/v1/orders/duplicates') : null,
+    can('orders.read')
+      ? json<{ groups: { orders?: { id: string }[] }[] }>('/api/v1/orders/duplicates')
+      : null,
     can('orders.create') ? json<{ items: unknown[] }>('/api/v1/inbound-emails') : null,
     can('orders.confirm')
       ? json<{ items: unknown[] }>('/api/v1/orders?status=DRAFT&limit=51')
@@ -62,7 +65,13 @@ export async function loadFeedCards(permissions: readonly string[]): Promise<Fee
   ]);
 
   const cards: FeedCard[] = [];
-  const duplicateCount = duplicates?.groups.length ?? 0;
+  // Sin los grupos que alguien marcó "No volver a mostrar" en Pedidos.
+  const duplicateGroups = duplicates?.groups ?? [];
+  const hiddenDuplicates =
+    duplicateGroups.length > 0 ? await hiddenDuplicateKeys() : new Set<string>();
+  const duplicateCount = duplicateGroups.filter(
+    (group) => !hiddenDuplicates.has(duplicateGroupKey((group.orders ?? []).map((o) => o.id))),
+  ).length;
   if (duplicateCount > 0) {
     cards.push({
       count: duplicateCount,

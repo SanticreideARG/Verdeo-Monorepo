@@ -192,6 +192,11 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Pedidos: la lista se carga sola al bajar, y "No volver a mostrar" en los repetidos (2026-12-03)
+
+- [x] Al llegar al final de la lista de Pedidos se piden los 30 siguientes sin tocar nada, y así hasta el último (como en Clientes). Escucha el scroll de la página o de la tabla, no un IntersectionObserver. Una página a la vez; si cambia el filtro mientras llega, se descarta. El botón "Cargar más" queda, y dice "Cargando…" mientras tanto.
+- [x] "No volver a mostrar" en cada grupo de "Pedidos repetidos en el período": esconde la alerta de ese grupo y de ningún otro. La clave sale de los pedidos del grupo (`duplicateGroupKey`): si se le suma otro pedido igual, o aparece otro cliente con repetidos, vuelve a avisar. Por persona, guardado como tarjeta del feed escondida (`feed_card_states`, sin migración) y en el navegador para quien no tiene el feed. La tarjeta "clientes con pedidos repetidos" del inicio tampoco cuenta el grupo escondido.
+
 ## Mendoza: ubicar domicilios de Luján, y mover a otro período (2026-11-30)
 
 - [x] Ubicar domicilios en Mendoza: los de Luján de Cuyo salían en Godoy Cruz.

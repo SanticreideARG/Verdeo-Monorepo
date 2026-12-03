@@ -10512,6 +10512,10 @@ body {
   display: grid;
   gap: 0.4rem;
 }
+.duplicate-orders-dismiss {
+  justify-self: start;
+  font-size: 0.85rem;
+}
 .duplicate-orders-group ol {
   display: grid;
   gap: 0.3rem;

@@ -3,6 +3,11 @@ import { Link } from 'react-router-dom';
 
 import { apiRequest } from '../lib/api.js';
 import { formatMoment } from '../lib/dates.js';
+import {
+  duplicateGroupKey,
+  hiddenDuplicateKeys,
+  hideDuplicateGroup,
+} from '../lib/duplicateDismissals.js';
 import { errorMessage, formatMoney, orderStatusLabel } from '../lib/operations.js';
 import { showToast } from '../lib/toast.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
@@ -44,10 +49,23 @@ export function DuplicateOrdersPanel({
   );
   const [message, setMessage] = useState('');
 
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+
   const load = useCallback(async () => {
-    const response = await apiRequest('/api/v1/orders/duplicates', { notify: false });
+    const [response, keys] = await Promise.all([
+      apiRequest('/api/v1/orders/duplicates', { notify: false }),
+      hiddenDuplicateKeys(),
+    ]);
+    setHidden(keys);
     if (response.ok) setGroups(((await response.json()) as { groups: DuplicateGroup[] }).groups);
   }, []);
+
+  /** "No volver a mostrar": sólo este grupo; otro pedido repetido vuelve a avisar. */
+  function dismiss(key: string) {
+    setHidden((current) => new Set([...current, key]));
+    void hideDuplicateGroup(key);
+    showToast('Listo, esa alerta no vuelve. Si aparece otro repetido, avisa de nuevo.');
+  }
 
   useEffect(() => {
     void load();
@@ -70,8 +88,11 @@ export function DuplicateOrdersPanel({
     onChanged();
   }
 
-  if (groups.length === 0) return null;
-  const extras = groups.reduce((total, group) => total + group.orders.length - 1, 0);
+  const visible = groups.filter(
+    (group) => !hidden.has(duplicateGroupKey(group.orders.map((order) => order.id))),
+  );
+  if (visible.length === 0) return null;
+  const extras = visible.reduce((total, group) => total + group.orders.length - 1, 0);
 
   return (
     <section className="inbound-panel duplicate-orders">
@@ -88,14 +109,23 @@ export function DuplicateOrdersPanel({
         </p>
       ) : null}
       <ul>
-        {groups.map((group) => {
+        {visible.map((group) => {
           const [keep] = group.orders;
           if (!keep) return null;
+          const groupKey = duplicateGroupKey(group.orders.map((order) => order.id));
           return (
             <li className="duplicate-orders-group" key={keep.id}>
               <div>
                 <strong>{group.customerName}</strong>
                 <small>{group.summary}</small>
+                <button
+                  className="link-button duplicate-orders-dismiss"
+                  onClick={() => dismiss(groupKey)}
+                  title="Son pedidos distintos a propósito: no avisar más de este grupo"
+                  type="button"
+                >
+                  No volver a mostrar
+                </button>
               </div>
               <ol>
                 {group.orders.map((order) => (
