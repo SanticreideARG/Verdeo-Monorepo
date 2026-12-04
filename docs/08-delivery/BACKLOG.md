@@ -192,6 +192,10 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Etiquetas: el stock con nombre, sin fecha de elaboración (2026-12-04)
+
+- [x] La vertical de la vianda vendida del stock se hace como un Intuitivo: el tamaño y el nombre de quien la compra, sin fecha (se la había agregado el 2026-11-28). En el generador el grupo se llama "Cristian · 250 Kcal · stock". Se quitó `date` de `ProductionLabel` y su estilo.
+
 ## Pedidos: con "Ordenar por entrega", las páginas vienen por fecha de entrega (2026-12-04)
 
 - [x] Al bajar, la lista traía pedidos de un día anterior y los ponía arriba de todo (Valle: se veía el jueves 3 y, al cargar más, aparecía el miércoles 2 encima).

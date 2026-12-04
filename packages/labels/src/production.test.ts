@@ -89,13 +89,12 @@ describe('la hoja', () => {
     expect(renderProductionSheets({ labels })).not.toContain('overflow-wrap: anywhere');
   });
 
-  it('la vertical del stock con nombre lleva la fecha de la tanda abajo del nombre (2026-11-28)', () => {
-    const labels: ProductionLabel[] = [
-      { date: '26-11', key: 's-1', kind: 'menu', line: 'Cristian', size: '250' },
-    ];
+  // El stock con nombre se hace como un Intuitivo: sin fecha de elaboración (2026-12-04).
+  it('la vertical del stock con nombre lleva sólo el tamaño y el nombre', () => {
+    const labels: ProductionLabel[] = [{ key: 's-1', kind: 'menu', line: 'Cristian', size: '250' }];
     const html = renderProductionSheets({ labels });
-    expect(html).toContain('<p class="line">CRISTIAN</p><p class="date">26-11</p>');
-    expect(renderProductionSheets({ labels: [menu('m-1')] })).not.toContain('class="date"');
+    expect(html).toContain('CRISTIAN</p></div>');
+    expect(html).not.toContain('class="date"');
   });
 
   it('en la vista previa, una "×" por etiqueta para sacarla; nunca en la impresión', () => {

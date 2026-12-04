@@ -98,9 +98,7 @@ export function plateGroups(
  * Las etiquetas de menú: una por vianda. Las variedades fijas, agrupadas por variedad y tamaño; los
  * Intuitivos, uno por cliente (llevan su nombre).
  */
-export function menuGroups(rows: readonly LabelData[], productionDate?: string): LabelGroup[] {
-  // La vianda del stock con nombre lleva la fecha de la tanda, no el período en que se cocinó.
-  const day = productionDate ? elaborationDay(productionDate) : '';
+export function menuGroups(rows: readonly LabelData[]): LabelGroup[] {
   const groups = new Map<string, LabelGroup>();
   const seen = new Set<string>();
   for (const row of rows) {
@@ -115,8 +113,8 @@ export function menuGroups(rows: readonly LabelData[], productionDate?: string):
      */
     /*
      * Una vianda del stock de otro período lleva el nombre de quien la compra, como un Intuitivo
-     * (2026-11-28): un grupo por pedido y variedad, siempre a la vista. Lleva el tamaño, el nombre
-     * y la fecha de la tanda, sin la variedad ni el período del lote.
+     * (2026-11-28): un grupo por pedido y variedad, siempre a la vista. Lleva el tamaño y el
+     * nombre, sin la variedad, el período del lote ni fecha de elaboración (2026-12-04).
      */
     const named = Boolean(row.stockLabel);
     const groupId = row.composable
@@ -129,7 +127,7 @@ export function menuGroups(rows: readonly LabelData[], productionDate?: string):
     const title = row.composable
       ? `${row.customerDisplayName} · Menú especial ${size}`
       : named
-        ? `${row.customerDisplayName} · ${size} Kcal${day ? ` · ${day}` : ''}`
+        ? `${row.customerDisplayName} · ${size} Kcal · stock`
         : `${familyShortName(row.familyName)} ${size}`;
     const group = groups.get(groupId) ?? {
       featured,
@@ -150,7 +148,6 @@ export function menuGroups(rows: readonly LabelData[], productionDate?: string):
       kind: 'menu',
       line: row.composable || named ? row.customerDisplayName : familyShortName(row.familyName),
       size,
-      ...(named && day ? { date: day } : {}),
     });
   }
   // La jerarquía de productos: Keto 400, Keto 250, Antiage, Real, Vegetariano, Intuitivos (éstos,

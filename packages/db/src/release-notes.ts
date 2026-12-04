@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-04-stock-sin-fecha',
+    body: `Etiquetas: la vertical de una vianda vendida del stock sale como la de un Intuitivo, con el tamaño y el nombre de quien la compra, sin fecha de elaboración.`,
+  },
+  {
     key: '2026-12-04-pedidos-por-entrega',
     body: `Pedidos: con "Ordenar por entrega", la lista se carga del día de entrega más temprano al más tardío. Al bajar, los pedidos nuevos se suman abajo, y ya no aparece un día anterior arriba de todo.`,
   },
