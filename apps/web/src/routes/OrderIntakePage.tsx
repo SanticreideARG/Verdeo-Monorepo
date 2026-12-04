@@ -479,6 +479,8 @@ export function OrderIntakePage() {
     if (search.trim()) params.set('search', search.trim());
     if (statusFilter === PENDING_FILTER) params.set('statuses', PENDING_STATUSES);
     else if (statusFilter) params.set('status', statusFilter);
+    // Agrupada por día, las páginas vienen por fecha de entrega: si no, "Cargar más" trae días anteriores arriba.
+    if (byDelivery) params.set('sort', 'delivery');
 
     const orderResponse = profile.permissions.includes('orders.read')
       ? await apiRequest(`/api/v1/orders?${params.toString()}`)
@@ -499,7 +501,7 @@ export function OrderIntakePage() {
 
     loadedOnce.current = true;
     setLoading(false);
-  }, [periodId, profile, search, searchParams, statusFilter]);
+  }, [byDelivery, periodId, profile, search, searchParams, statusFilter]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput), 350);
@@ -530,6 +532,7 @@ export function OrderIntakePage() {
       if (search.trim()) params.set('search', search.trim());
       if (statusFilter === PENDING_FILTER) params.set('statuses', PENDING_STATUSES);
       else if (statusFilter) params.set('status', statusFilter);
+      if (byDelivery) params.set('sort', 'delivery');
       const response = await apiRequest(`/api/v1/orders?${params.toString()}`);
       // Si mientras tanto cambió el filtro, la lista volvió a empezar: esta página ya no va.
       if (cursorRef.current !== cursor) return;

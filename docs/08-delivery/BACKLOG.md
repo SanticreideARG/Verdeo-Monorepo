@@ -192,6 +192,13 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Pedidos: con "Ordenar por entrega", las páginas vienen por fecha de entrega (2026-12-04)
+
+- [x] Al bajar, la lista traía pedidos de un día anterior y los ponía arriba de todo (Valle: se veía el jueves 3 y, al cargar más, aparecía el miércoles 2 encima).
+  - Causa: el servidor paginaba por fecha de carga (lo más nuevo primero) y la pantalla agrupaba por fecha de entrega, de la más temprana a la más tardía. Un pedido cargado antes pero con entrega más temprana caía en una página posterior.
+  - `GET /api/v1/orders?sort=delivery`: ordena por fecha de entrega (la más temprana primero) y, dentro del día, por carga; el cursor sigue ese mismo orden. La lista lo pide con "Ordenar por entrega" tildado; destildado, como siempre. Cambiar la tilde vuelve a cargar la lista.
+  - Así cada página sólo agrega días al final (o completa el último día que se estaba mostrando).
+
 ## Pedidos: la lista se carga sola al bajar, y "No volver a mostrar" en los repetidos (2026-12-03)
 
 - [x] Al llegar al final de la lista de Pedidos se piden los 30 siguientes sin tocar nada, y así hasta el último (como en Clientes). Escucha el scroll de la página o de la tabla, no un IntersectionObserver. Una página a la vez; si cambia el filtro mientras llega, se descarta. El botón "Cargar más" queda, y dice "Cargando…" mientras tanto.

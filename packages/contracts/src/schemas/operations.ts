@@ -1146,6 +1146,12 @@ export const OrderListQuerySchema = z
     from: z.iso.datetime({ offset: true }).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(30),
     search: z.string().trim().max(100).optional(),
+    /*
+     * El orden de las páginas (2026-12-04). "delivery": por fecha de entrega, de la más temprana a
+     * la más tardía, como la lista agrupada por día. Paginar por carga y agrupar por entrega hacía
+     * que "Cargar más" trajera un día anterior y lo pusiera arriba de todo.
+     */
+    sort: z.enum(['created', 'delivery']).optional(),
     status: OrderStatusSchema.optional(),
     /*
      * Varios estados a la vez, separados por coma.

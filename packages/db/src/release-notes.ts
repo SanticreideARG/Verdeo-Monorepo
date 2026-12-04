@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-04-pedidos-por-entrega',
+    body: `Pedidos: con "Ordenar por entrega", la lista se carga del día de entrega más temprano al más tardío. Al bajar, los pedidos nuevos se suman abajo, y ya no aparece un día anterior arriba de todo.`,
+  },
+  {
     key: '2026-12-03-pedidos-scroll',
     body: `Pedidos: la lista se carga sola. Al bajar hasta el final aparecen los 30 pedidos siguientes, y así hasta el último, sin tocar "Cargar más". En "Pedidos repetidos en el período", cada cliente tiene "No volver a mostrar": esconde esa alerta y ninguna otra; si se carga otro pedido igual, vuelve a avisar.`,
   },

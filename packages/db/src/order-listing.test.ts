@@ -158,6 +158,62 @@ describe('order listing', () => {
     expect(second.nextCursor).toBeNull();
   });
 
+  /*
+   * Agrupada por día (2026-12-04): paginar por carga traía en "Cargar más" un día anterior que la
+   * lista ponía arriba de todo. Por entrega, la primera página tiene los días más tempranos.
+   */
+  it('con sort=delivery pagina por fecha de entrega, la más temprana primero', async () => {
+    const { client, close: closeDatabase, db } = await migratedDatabase();
+    close = closeDatabase;
+    await client.exec(seed);
+    // El más nuevo se entrega antes; el más viejo, después.
+    await client.exec(`
+      update orders set delivery_date = '2026-08-27' where public_number = 'CIP-00001';
+      update orders set delivery_date = '2026-08-24' where public_number = 'CIP-00003';
+    `);
+    const service = new PostgresOperationsService(db, {
+      key: 'test',
+      resolve: () => Promise.resolve({ candidates: [], status: 'NO_MATCH' }),
+    } as never);
+
+    const first = await service.listOrders({ limit: 2, sort: 'delivery' });
+    expect(first.items.map((order) => order.publicNumber)).toEqual(['CIP-00003', 'CIP-00002']);
+    const second = await service.listOrders({
+      cursor: first.nextCursor ?? undefined,
+      limit: 2,
+      sort: 'delivery',
+    });
+    expect(second.items.map((order) => order.publicNumber)).toEqual(['CIP-00001']);
+    expect(second.nextCursor).toBeNull();
+
+    // Sin sort, como siempre: lo cargado más nuevo arriba.
+    const created = await service.listOrders({ limit: 30 });
+    expect(created.items.map((order) => order.publicNumber)).toEqual([
+      'CIP-00003',
+      'CIP-00002',
+      'CIP-00001',
+    ]);
+  });
+
+  it('con sort=delivery, dentro del mismo día no saltea ni repite al pasar de página', async () => {
+    const service = await seededService();
+    const first = await service.listOrders({ limit: 1, sort: 'delivery' });
+    const second = await service.listOrders({
+      cursor: first.nextCursor ?? undefined,
+      limit: 1,
+      sort: 'delivery',
+    });
+    const third = await service.listOrders({
+      cursor: second.nextCursor ?? undefined,
+      limit: 1,
+      sort: 'delivery',
+    });
+    expect(
+      [...first.items, ...second.items, ...third.items].map((order) => order.publicNumber),
+    ).toEqual(['CIP-00003', 'CIP-00002', 'CIP-00001']);
+    expect(third.nextCursor).toBeNull();
+  });
+
   it('restricts the page to the selected operation', async () => {
     const service = await seededService();
 

@@ -432,6 +432,8 @@ export interface OrderListInput {
   from?: string | undefined;
   limit: number;
   search?: string | undefined;
+  // "delivery": por fecha de entrega (la más temprana primero); si no, por carga, lo más nuevo arriba.
+  sort?: 'created' | 'delivery' | undefined;
   status?: OrderStatus | undefined;
   // Varios estados a la vez: "pendientes de acción" son tres, y filtrarlos después de paginar
   // dejaba páginas enteras vacías.
@@ -8368,7 +8370,11 @@ export class PostgresOperationsService {
   public async listOrders(input: OrderListInput) {
     const cursor = input.cursor
       ? await this.database
-          .select({ createdAt: orders.createdAt, id: orders.id })
+          .select({
+            createdAt: orders.createdAt,
+            deliveryDate: orders.deliveryDate,
+            id: orders.id,
+          })
           .from(orders)
           .where(eq(orders.id, input.cursor))
           .limit(1)
@@ -8376,6 +8382,25 @@ export class PostgresOperationsService {
       : null;
     if (input.cursor && !cursor)
       throw new OperationsNotFoundError('No se encontró la posición en la lista de pedidos');
+    const byDelivery = input.sort === 'delivery';
+    // Lo que viene después del último pedido traído, en el mismo orden que la página.
+    const afterCursor = !cursor
+      ? null
+      : byDelivery
+        ? or(
+            gt(orders.deliveryDate, cursor.deliveryDate),
+            and(
+              eq(orders.deliveryDate, cursor.deliveryDate),
+              or(
+                lt(orders.createdAt, cursor.createdAt),
+                and(eq(orders.createdAt, cursor.createdAt), lt(orders.id, cursor.id)),
+              ),
+            ),
+          )!
+        : or(
+            lt(orders.createdAt, cursor.createdAt),
+            and(eq(orders.createdAt, cursor.createdAt), lt(orders.id, cursor.id)),
+          )!;
 
     const conditions = [
       // A concrete operation restricts the page; the global view leaves it unfiltered.
@@ -8397,14 +8422,7 @@ export class PostgresOperationsService {
             )!,
           ]
         : []),
-      ...(cursor
-        ? [
-            or(
-              lt(orders.createdAt, cursor.createdAt),
-              and(eq(orders.createdAt, cursor.createdAt), lt(orders.id, cursor.id)),
-            )!,
-          ]
-        : []),
+      ...(afterCursor ? [afterCursor] : []),
     ];
     const orderRows = await this.database
       .select({ id: orders.id })
@@ -8413,7 +8431,11 @@ export class PostgresOperationsService {
       .leftJoin(customerAddresses, eq(customerAddresses.id, orders.deliveryAddressId))
       .leftJoin(geographicZones, eq(geographicZones.id, customerAddresses.geographicZoneId))
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(orders.createdAt), desc(orders.id))
+      .orderBy(
+        ...(byDelivery ? [asc(orders.deliveryDate)] : []),
+        desc(orders.createdAt),
+        desc(orders.id),
+      )
       .limit(input.limit + 1);
     const hasMore = orderRows.length > input.limit;
     const pageRows = hasMore ? orderRows.slice(0, input.limit) : orderRows;
