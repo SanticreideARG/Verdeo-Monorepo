@@ -20,6 +20,7 @@ import {
   setSeasonTurnedOff,
 } from '../lib/seasonalTheme.js';
 import { ChatDock } from './ChatDock.js';
+import { HoverTip } from './HoverTip.js';
 import { OperatorAssistant } from './OperatorAssistant.js';
 import { bottomNavLayout } from '../lib/bottomNav.js';
 import { PresenceControl } from './PresenceControl.js';
@@ -86,6 +87,24 @@ interface NavigationItem {
   // both are checked if both are set.
   permissions?: readonly string[];
 }
+
+/**
+ * Los consejos al pasar el mouse por el menú lateral (2026-12-05): una línea de qué hay en cada
+ * sección. Breves: los lee quien duda, no quien ya sabe adónde va.
+ */
+const NAV_TIPS: Readonly<Record<string, string>> = {
+  '/app': 'El inicio: novedades del equipo, alertas y lo que hay para hoy.',
+  '/app/clientes': 'Fichas, domicilios, deuda y el historial de cada cliente.',
+  '/app/cocina': 'Qué cocinar en el período, especiales, stock y planillas para cocina.',
+  '/app/estadisticas': 'Ventas, clientes y menús, período contra período.',
+  '/app/etiquetas': 'Las etiquetas de platos y menús para imprimir.',
+  '/app/ia/workbench': 'Hera: preguntale por los datos o pedile una tarea armada.',
+  '/app/menus': 'Los períodos: fechas, cierre y el menú de cada semana.',
+  '/app/pedidos': 'Cargar, confirmar, cobrar y buscar pedidos.',
+  '/app/por-cobrar': 'Quién debe, por período. Cobrar o dar de baja deudas.',
+  '/app/reparto/rutas': 'Armar repartos, hojas de ruta y seguir la entrega.',
+  [SETTINGS_HOME]: 'Configuración, usuarios, auditoría y respaldos.',
+};
 
 const navigationClusters: Array<{ items: NavigationItem[]; label: string }> = [
   {
@@ -790,6 +809,7 @@ export function DashboardShell({
                     return (
                       <Link
                         className={active ? 'is-active' : ''}
+                        data-tip={NAV_TIPS[item.href]}
                         key={item.label}
                         title={item.label}
                         to={item.href}
@@ -941,6 +961,7 @@ export function DashboardShell({
             canManage={profile.permissions.includes('help.manage')}
             displayName={profile.user.displayName}
           />
+          <HoverTip />
           {narrow ? (
             <nav aria-label="Accesos del turno" className="dashboard-bottom-nav">
               {shiftEntries.slice(0, middle).map(renderShiftLink)}

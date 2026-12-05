@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { apiRequest } from '../lib/api.js';
 import { HeraFace, HeraLauncher, useHeraPanelPose } from './HeraLauncher.js';
+import { setHoverTipsEnabled, useHoverTipsEnabled } from './HoverTip.js';
 
 interface HelpArticle {
   body: string;
@@ -306,6 +307,7 @@ export function OperatorAssistant({
   }
 
   const heraPose = useHeraPanelPose(open, searching || (!articles && !failed));
+  const tipsOn = useHoverTipsEnabled();
   const firstName = displayName.trim().split(/\s+/)[0] ?? '';
   const atRoot = path.length === 0 && !article && !searching;
   const children = sortedChildren(branch, path.length === 0);
@@ -437,6 +439,20 @@ export function OperatorAssistant({
                   >
                     También podés preguntarme en Hera IA: ahí te contesto con los datos del sistema.
                   </Link>
+                ) : null}
+                {/* Los consejos al pasar el mouse (2026-12-05): se apagan y prenden desde acá. */}
+                {atRoot ? (
+                  <label className="helpbot-setting">
+                    <input
+                      checked={tipsOn}
+                      onChange={(event) => setHoverTipsEnabled(event.target.checked)}
+                      type="checkbox"
+                    />
+                    <span>
+                      Consejos al pasar el mouse
+                      <small>Una línea al lado del búho sobre la sección que señalás.</small>
+                    </span>
+                  </label>
                 ) : null}
                 {children.length === 0 && branchArticles.length === 0 ? (
                   <p className="assistant-block-empty">

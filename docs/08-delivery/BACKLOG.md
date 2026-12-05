@@ -192,6 +192,12 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Consejos al pasar el mouse, y la barra de guardar en el teléfono (2026-12-05)
+
+- [x] Consejos al pasar el mouse (sólo escritorio): un elemento con `data-tip` muestra, a los 350 ms, un globo chico al lado del búho; se va a los 120 ms de salir. `HoverTip` en `DashboardShell`. Se apagan desde la ayuda del búho ("Consejos al pasar el mouse", `verdeo-consejos` en el navegador).
+- [x] Con los consejos prendidos, las aclaraciones fijas que repiten un consejo (`data-tip-inline`) dejan de ocupar lugar en escritorio; los lectores de pantalla las siguen leyendo. Primeras: "Sale del stock" y "Ya cocinado" en Nuevo pedido. También el menú lateral, una línea por sección.
+- [x] Nuevo pedido en el teléfono: la barra fija de guardar apretaba los tres botones en una fila ("Guardar como borrador" de tres renglones, "Limpiar" afuera de la pantalla) y el búho tapaba la esquina derecha. Ahora el total va en su renglón, los botones bajan de renglón y queda lugar para el búho.
+
 ## No cobrados: auditoría y reforma (2026-12-05)
 
 Plan en [NO_COBRADOS_PLAN.md](../03-features/NO_COBRADOS_PLAN.md). Los pedidos de los períodos de prueba figuran como deuda: no hay fecha de corte, y la única forma de sacarlos es tildarlos cobrados (que cambia los balances).

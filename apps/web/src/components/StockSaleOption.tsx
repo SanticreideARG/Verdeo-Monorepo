@@ -46,7 +46,10 @@ export function StockSaleOption({
   }, [checked, cycleId]);
 
   return (
-    <div className="stock-sale field-wide">
+    <div
+      className="stock-sale field-wide"
+      data-tip="Se vende de lo ya cocinado, a precio normal, y descuenta de lo disponible."
+    >
       <label className="stock-sale-toggle">
         <input
           checked={checked}
@@ -55,7 +58,7 @@ export function StockSaleOption({
         />
         <span>
           <strong>Sale del stock</strong>
-          <small>
+          <small data-tip-inline>
             Se vende de lo que ya está cocinado, a precio normal, y descuenta de lo disponible.
           </small>
         </span>

@@ -57,10 +57,13 @@ export function StockLotsPicker({
   }
 
   return (
-    <div className="stock-lots field-wide">
+    <div
+      className="stock-lots field-wide"
+      data-tip="Lo enviado a stock y lo de períodos anteriores, a precio normal. Hasta un mes después de su período."
+    >
       <p className="stock-lots-title">
         <strong>Ya cocinado</strong>
-        <small>
+        <small data-tip-inline>
           Pedidos enviados a stock y stock de períodos anteriores, a precio normal. Se vende hasta
           un mes después de su período.
         </small>

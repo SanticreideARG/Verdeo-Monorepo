@@ -8369,8 +8369,21 @@ textarea.sr-only {
     border-top: 1px solid var(--border-hairline, rgba(23, 76, 60, 0.15));
     background: var(--db-surface-solid, #fff);
   }
+  /*
+   * Los botones bajan de renglón en vez de apretarse (2026-12-05): con `flex: 1` los tres entraban
+   * a la fuerza en una fila, "Guardar como borrador" quedaba de tres renglones y "Limpiar" se salía
+   * de la pantalla. El total va en su propio renglón, y a la derecha queda lugar para el búho, que
+   * flota en esa esquina y tapaba el último botón.
+   */
+  .form-actions-sticky {
+    padding-right: calc(48px + 1.8rem);
+  }
+  .form-actions-sticky .form-actions-total {
+    flex-basis: 100%;
+  }
   .form-actions-sticky .button {
-    flex: 1;
+    flex: 1 1 8.5rem;
+    white-space: nowrap;
   }
   /* En el panel, arriba de la barra de accesos del turno, que también vive abajo. */
   .dashboard-shell .form-actions-sticky {
@@ -14391,4 +14404,79 @@ body:has(.modal-backdrop) .assistant-launcher.is-operator.is-saying {
 }
 .tags-settings-list li.is-archived .tag-pill {
   opacity: 0.5;
+}
+
+/*
+ * Consejos al pasar el mouse (2026-12-05): un globo chico al lado del búho, que aparece y se va
+ * rápido. Sólo con mouse; en el teléfono no existe. Ver `HoverTip`.
+ */
+.hover-tip {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hover-tip {
+    position: fixed;
+    right: calc(1.1rem + 60px + 0.9rem);
+    bottom: 1.4rem;
+    z-index: 59;
+    display: block;
+    max-width: 17rem;
+    border: 1px solid var(--border-hairline, rgba(23, 76, 60, 0.15));
+    border-radius: 12px;
+    padding: 0.5rem 0.75rem;
+    background: #fff;
+    color: var(--color-ink);
+    font-size: 0.82rem;
+    line-height: 1.35;
+    box-shadow: 0 8px 20px rgba(23, 76, 60, 0.18);
+    opacity: 0;
+    transform: translateY(4px);
+    transition:
+      opacity 120ms ease,
+      transform 120ms ease;
+    pointer-events: none;
+  }
+  .hover-tip.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+  /* Lo que ya dice el globo deja de ocupar lugar fijo; los lectores de pantalla lo siguen leyendo. */
+  .hover-tips [data-tip-inline] {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+  .hover-tip {
+    transition: none;
+  }
+}
+.helpbot-setting {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0.4rem 0 0.6rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.helpbot-setting input {
+  margin-top: 0.2rem;
+}
+.helpbot-setting span {
+  display: grid;
+}
+.helpbot-setting small {
+  color: var(--color-ink-muted);
+  font-weight: 400;
+}
+/* En el teléfono no hay mouse: la opción no tiene efecto, no se ofrece. */
+@media (hover: none), (pointer: coarse) {
+  .helpbot-setting {
+    display: none;
+  }
 }

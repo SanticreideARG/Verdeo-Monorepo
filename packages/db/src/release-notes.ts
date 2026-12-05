@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-05-consejos',
+    body: `Consejos al pasar el mouse: en la computadora, al dejar el mouse un momento sobre una sección (el menú lateral, "Sale del stock", "Ya cocinado"), aparece al lado del búho una línea que dice de qué se trata. Se apagan desde la ayuda del búho, con "Consejos al pasar el mouse". En el teléfono, la barra de guardar de Nuevo pedido muestra los tres botones enteros: "Guardar como borrador" ya no queda apretado ni tapado por el búho.`,
+  },
+  {
     key: '2026-12-05-no-cobrados',
     body: `Por cobrar, renovado. Lo que se debe se ve por período, y cada período se puede mirar solo. Nuevo: "Dar de baja" saca una deuda de la lista sin decir que se cobró (pedidos de prueba, incobrables, regalos): el pedido y los totales del período no cambian, pide un motivo, queda auditado y se puede volver atrás desde "Dados de baja". Se puede dar de baja un pedido, un cliente, un período entero o todo hasta un período. Los borradores ya no cuentan como deuda, y en un pago dividido se debe sólo lo que falta. En Panel de control → Cobros: desde qué período cuenta la deuda, cuándo pasa a ser deuda, el aviso del inicio, la deuda vieja, el mensaje de WhatsApp y los motivos de baja.`,
   },
