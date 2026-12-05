@@ -88,6 +88,9 @@ import {
   customerPreferences,
   customerRestrictions,
   customers,
+  receivableWriteoffReasons,
+  receivableWriteoffs,
+  siteReceivableSettings,
   deliveryRoutes,
   deliveryRuns,
   deliveryStops,
@@ -160,6 +163,7 @@ import {
   syncPaidFromParts,
 } from './payment-parts.js';
 import { PostgresAuditSink } from './postgres-audit-sink.js';
+import { owedMinorSql, owingSql, receivableSql } from './receivables-sql.js';
 import { statsEvents } from './stats-events.js';
 import { statsPeriods } from './stats-periods.js';
 
@@ -766,6 +770,7 @@ function postgresConflictInfo(error: unknown): PgConflictInfo | undefined {
 const CONFLICT_MESSAGES_BY_CONSTRAINT: Record<string, string> = {
   sales_cycles_alias_unique: 'Ya existe una semana con ese alias — elegí uno distinto.',
   tags_name_unique: 'Ya hay un tag con ese nombre.',
+  receivable_writeoff_reasons_label_unique: 'Ya hay un motivo con ese nombre.',
   // Puede ser de un cliente archivado, que ya no sale en las listas.
   customer_identities_active_value_unique:
     'Ese teléfono o correo ya es de otro cliente. Si no lo encontrás, puede estar archivado: pedile a quien administra que lo reactive.',
@@ -1077,7 +1082,8 @@ export class PostgresOperationsService {
       string | null
     >`(select max(o.delivery_date)::text from orders o where ${live})`;
     const spentMinor = sql<number>`(select coalesce(sum(o.total_minor), 0)::float8 from orders o where ${live})`;
-    const debtMinor = sql<number>`(select coalesce(sum(o.total_minor), 0)::float8 from orders o join sales_cycles sc on sc.id = o.sales_cycle_id where ${live} and sc.status = 'CLOSED' and o.paid_at is null and o.total_minor > 0)`;
+    // La misma definición que Por cobrar (NO_COBRADOS_PLAN.md §3.1).
+    const debtMinor = sql<number>`(select coalesce(sum(${owedMinorSql('o')}), 0)::float8 from orders o where ${live} and ${receivableSql('o')})`;
     const currency = sql<string | null>`(select max(o.currency) from orders o where ${live})`;
     const isNew = sql<boolean>`coalesce(${customers.isNewOverride}, ${orderCount} <= 1)`;
     const activeAddress = (condition: SQL) =>
@@ -8073,23 +8079,26 @@ export class PostgresOperationsService {
         customerId: customers.id,
         cycleAlias: salesCycles.alias,
         cycleCloseAt: salesCycles.closeAt,
+        cycleId: orders.salesCycleId,
         deliveryDate: orders.deliveryDate,
         id: orders.id,
+        orderTotalMinor: orders.totalMinor,
         paymentExpectation: orders.paymentExpectation,
         publicNumber: orders.publicNumber,
         status: orders.status,
-        totalMinor: orders.totalMinor,
+        totalMinor: sql<number>`${owedMinorSql()}::int`,
       })
       .from(orders)
       .innerJoin(salesCycles, eq(salesCycles.id, orders.salesCycleId))
       .innerJoin(customers, eq(customers.id, orders.customerId))
       .where(
         and(
-          input.cycleId ? eq(orders.salesCycleId, input.cycleId) : eq(salesCycles.status, 'CLOSED'),
-          ne(orders.status, 'CANCELLED'),
-          isNull(orders.paidAt),
-          notStockCustomer,
-          gt(orders.totalMinor, 0),
+          /*
+           * Una sola definición (NO_COBRADOS_PLAN.md §3.1): sin borradores, sin Stock, sin lo dado
+           * de baja, desde el período de corte. El informe de un período pide lo de ese período,
+           * esté cerrado o no, con el mismo criterio de qué se debe.
+           */
+          input.cycleId ? and(eq(orders.salesCycleId, input.cycleId), owingSql()) : receivableSql(),
           ...(input.operatingSiteId ? [eq(orders.operatingSiteId, input.operatingSiteId)] : []),
           ...(input.customerId ? [eq(orders.customerId, input.customerId)] : []),
         ),
@@ -8138,9 +8147,12 @@ export class PostgresOperationsService {
       currency: string;
       cycleAlias: string;
       cycleCloseAt: Date;
+      cycleId: string;
       deliveryDate: string;
       id: string;
       items: string;
+      /** El total del pedido; `totalMinor` es lo que falta (un pago dividido puede estar a medias). */
+      orderTotalMinor: number;
       paymentExpectation: string;
       publicNumber: string;
       status: string;
@@ -8174,18 +8186,20 @@ export class PostgresOperationsService {
         currency: row.currency,
         cycleAlias: row.cycleAlias,
         cycleCloseAt: row.cycleCloseAt,
+        cycleId: row.cycleId,
         deliveryDate: row.deliveryDate,
         id: row.id,
         items: items
           .filter((item) => item.orderId === row.id)
           .map((item) => `${item.productName} ${item.variantName} × ${String(item.quantityUnits)}`)
           .join(', '),
+        orderTotalMinor: row.orderTotalMinor,
         paymentExpectation: row.paymentExpectation,
         publicNumber: row.publicNumber,
         status: row.status,
-        totalMinor: row.totalMinor,
+        totalMinor: Number(row.totalMinor),
       });
-      entry.totalMinor += row.totalMinor;
+      entry.totalMinor += Number(row.totalMinor);
       byCustomer.set(row.customerId, entry);
     }
     return {
@@ -8195,6 +8209,317 @@ export class PostgresOperationsService {
         oldestDeliveryDate: entry.orders[0]?.deliveryDate ?? null,
       })),
     };
+  }
+
+  /**
+   * Los pedidos que alcanza una baja (NO_COBRADOS_PLAN.md §3.2): lo que se debe, sin mirar la fecha
+   * de corte (también se puede dar de baja lo que el corte ya esconde). Por cliente, período o
+   * "hasta un período", sólo lo de períodos cerrados; un pedido elegido a mano, el que sea.
+   */
+  private async writeoffTargets(
+    database: Database,
+    input: {
+      customerId?: string | undefined;
+      cycleId?: string | undefined;
+      operatingSiteId?: string | null | undefined;
+      orderIds?: readonly string[] | undefined;
+      upToCycleId?: string | undefined;
+    },
+  ) {
+    const upTo = input.upToCycleId
+      ? await database
+          .select({ openAt: salesCycles.openAt })
+          .from(salesCycles)
+          .where(eq(salesCycles.id, input.upToCycleId))
+          .limit(1)
+          .then(([row]) => row)
+      : null;
+    if (input.upToCycleId && !upTo) throw new OperationsNotFoundError('No se encontró el período');
+    return database
+      .select({
+        customerId: orders.customerId,
+        id: orders.id,
+        owedMinor: sql<number>`${owedMinorSql()}::int`,
+        publicNumber: orders.publicNumber,
+      })
+      .from(orders)
+      .innerJoin(salesCycles, eq(salesCycles.id, orders.salesCycleId))
+      .where(
+        and(
+          owingSql(),
+          input.orderIds
+            ? inArray(orders.id, [...input.orderIds])
+            : eq(salesCycles.status, 'CLOSED'),
+          input.customerId ? eq(orders.customerId, input.customerId) : undefined,
+          input.cycleId ? eq(orders.salesCycleId, input.cycleId) : undefined,
+          upTo ? lte(salesCycles.openAt, upTo.openAt) : undefined,
+          input.operatingSiteId ? eq(orders.operatingSiteId, input.operatingSiteId) : undefined,
+        ),
+      );
+  }
+
+  /**
+   * Dar de baja deudas sin tocar los pedidos: ni `paid_at`, ni el total, ni el medio de pago. Las
+   * ventas, lo cobrado y los informes quedan igual; sólo dejan de figurar como no cobrados. Con
+   * `preview`, cuenta y no guarda. Cada pedido queda en la auditoría con el motivo.
+   */
+  public async writeOffReceivables(
+    input: {
+      customerId?: string | undefined;
+      cycleId?: string | undefined;
+      note?: string | undefined;
+      operatingSiteId?: string | null | undefined;
+      orderIds?: readonly string[] | undefined;
+      preview?: boolean | undefined;
+      reasonId: string;
+      upToCycleId?: string | undefined;
+    },
+    context: OperationsContext,
+  ) {
+    const [reason] = await this.database
+      .select({ active: receivableWriteoffReasons.active, label: receivableWriteoffReasons.label })
+      .from(receivableWriteoffReasons)
+      .where(eq(receivableWriteoffReasons.id, input.reasonId))
+      .limit(1);
+    if (!reason || !reason.active) throw new OperationsNotFoundError('Elegí un motivo de la lista');
+    const targets = await this.writeoffTargets(this.database, input);
+    const result = {
+      customers: new Set(targets.map((row) => row.customerId)).size,
+      orders: targets.length,
+      preview: Boolean(input.preview),
+      totalMinor: targets.reduce((sum, row) => sum + Number(row.owedMinor), 0),
+    };
+    if (input.preview || targets.length === 0) return result;
+    const note = input.note?.trim() || null;
+    await this.database.transaction(async (transaction) => {
+      await transaction
+        .insert(receivableWriteoffs)
+        .values(
+          targets.map((row) => ({
+            createdByUserId: context.actorUserId ?? null,
+            note,
+            orderId: row.id,
+            reason: reason.label,
+            reasonId: input.reasonId,
+          })),
+        )
+        .onConflictDoNothing();
+      const audit = new AuditService(new PostgresAuditSink(transaction));
+      for (const row of targets) {
+        await audit.record({
+          action: 'receivable.written_off',
+          actor: auditActor(context),
+          after: { note, owedMinor: Number(row.owedMinor), reason: reason.label },
+          before: null,
+          correlationId: context.correlationId,
+          entityId: row.id,
+          entityType: 'order',
+          metadata: { publicNumber: row.publicNumber },
+          requestId: context.requestId,
+          source: context.source,
+        });
+      }
+    });
+    return result;
+  }
+
+  /** Volver una deuda dada de baja a Por cobrar. */
+  public async restoreReceivable(orderId: string, context: OperationsContext) {
+    await this.database.transaction(async (transaction) => {
+      const [removed] = await transaction
+        .delete(receivableWriteoffs)
+        .where(eq(receivableWriteoffs.orderId, orderId))
+        .returning();
+      if (!removed) throw new OperationsNotFoundError('Esa deuda no estaba dada de baja');
+      const audit = new AuditService(new PostgresAuditSink(transaction));
+      await audit.record({
+        action: 'receivable.restored',
+        actor: auditActor(context),
+        after: null,
+        before: { note: removed.note, reason: removed.reason },
+        correlationId: context.correlationId,
+        entityId: orderId,
+        entityType: 'order',
+        metadata: {},
+        requestId: context.requestId,
+        source: context.source,
+      });
+    });
+  }
+
+  /** Lo dado de baja, lo más nuevo primero. */
+  public async listReceivableWriteoffs(input: { operatingSiteId?: string | null | undefined }) {
+    const rows = await this.database
+      .select({
+        createdAt: receivableWriteoffs.createdAt,
+        createdByName: users.displayName,
+        currency: orders.currency,
+        customerName: customers.displayName,
+        cycleAlias: salesCycles.alias,
+        cycleId: orders.salesCycleId,
+        deliveryDate: orders.deliveryDate,
+        note: receivableWriteoffs.note,
+        orderId: orders.id,
+        publicNumber: orders.publicNumber,
+        reason: receivableWriteoffs.reason,
+        totalMinor: sql<number>`${owedMinorSql()}::int`,
+      })
+      .from(receivableWriteoffs)
+      .innerJoin(orders, eq(orders.id, receivableWriteoffs.orderId))
+      .innerJoin(customers, eq(customers.id, orders.customerId))
+      .innerJoin(salesCycles, eq(salesCycles.id, orders.salesCycleId))
+      .leftJoin(users, eq(users.id, receivableWriteoffs.createdByUserId))
+      .where(input.operatingSiteId ? eq(orders.operatingSiteId, input.operatingSiteId) : undefined)
+      .orderBy(desc(receivableWriteoffs.createdAt), asc(orders.publicNumber))
+      .limit(1000);
+    return { items: rows.map((row) => ({ ...row, totalMinor: Number(row.totalMinor) })) };
+  }
+
+  /** Los motivos de baja. Para elegir, sólo los activos; para configurarlos, todos. */
+  public async listReceivableWriteoffReasons(input: { all?: boolean } = {}) {
+    const items = await this.database
+      .select({
+        active: receivableWriteoffReasons.active,
+        id: receivableWriteoffReasons.id,
+        label: receivableWriteoffReasons.label,
+        sortOrder: receivableWriteoffReasons.sortOrder,
+      })
+      .from(receivableWriteoffReasons)
+      .where(input.all ? undefined : eq(receivableWriteoffReasons.active, true))
+      .orderBy(asc(receivableWriteoffReasons.sortOrder), asc(receivableWriteoffReasons.label));
+    return { items };
+  }
+
+  public async saveReceivableWriteoffReason(
+    id: string | null,
+    input: { active?: boolean | undefined; label: string },
+    context: OperationsContext,
+  ) {
+    const label = input.label.trim();
+    return this.database
+      .transaction(async (transaction) => {
+        const [before] = id
+          ? await transaction
+              .select()
+              .from(receivableWriteoffReasons)
+              .where(eq(receivableWriteoffReasons.id, id))
+              .limit(1)
+          : [];
+        if (id && !before) throw new OperationsNotFoundError('No se encontró el motivo');
+        const [saved] = before
+          ? await transaction
+              .update(receivableWriteoffReasons)
+              .set({ active: input.active ?? before.active, label, updatedAt: new Date() })
+              .where(eq(receivableWriteoffReasons.id, before.id))
+              .returning()
+          : await transaction
+              .insert(receivableWriteoffReasons)
+              .values({
+                label,
+                sortOrder: sql`(select coalesce(max(sort_order), 0) + 1 from receivable_writeoff_reasons)`,
+              })
+              .returning();
+        if (!saved) throw new Error('El motivo no se guardó');
+        const audit = new AuditService(new PostgresAuditSink(transaction));
+        await audit.record({
+          action: before ? 'receivable_reason.updated' : 'receivable_reason.created',
+          actor: auditActor(context),
+          after: { active: saved.active, label: saved.label },
+          before: before ? { active: before.active, label: before.label } : null,
+          correlationId: context.correlationId,
+          entityId: saved.id,
+          entityType: 'receivable_writeoff_reason',
+          metadata: {},
+          requestId: context.requestId,
+          source: context.source,
+        });
+        return {
+          active: saved.active,
+          id: saved.id,
+          label: saved.label,
+          sortOrder: saved.sortOrder,
+        };
+      })
+      .catch(translateDatabaseConflict);
+  }
+
+  /** Los parámetros de cobros de una ciudad; sin fila, los de siempre. */
+  public async receivableSettings(operatingSiteId: string) {
+    const [row] = await this.database
+      .select()
+      .from(siteReceivableSettings)
+      .where(eq(siteReceivableSettings.operatingSiteId, operatingSiteId))
+      .limit(1);
+    return {
+      alertDaysBeforeClose: row?.alertDaysBeforeClose ?? 2,
+      alertIncludesCash: row?.alertIncludesCash ?? false,
+      countFromCycleId: row?.countFromCycleId ?? null,
+      debtAfterDays: row?.debtAfterDays ?? null,
+      oldDebtWeeks: row?.oldDebtWeeks ?? 6,
+      reminderTemplate: row?.reminderTemplate ?? null,
+    };
+  }
+
+  public async saveReceivableSettings(
+    sites: readonly string[] | 'all',
+    input: {
+      alertDaysBeforeClose: number;
+      alertIncludesCash: boolean;
+      countFromCycleId: string | null;
+      debtAfterDays: number | null;
+      oldDebtWeeks: number;
+      reminderTemplate: string | null;
+    },
+    context: OperationsContext,
+  ) {
+    const values = {
+      ...input,
+      reminderTemplate: input.reminderTemplate?.trim() || null,
+    };
+    await this.database.transaction(async (transaction) => {
+      const audit = new AuditService(new PostgresAuditSink(transaction));
+      const operatingSiteIds =
+        sites === 'all'
+          ? (await transaction.select({ id: operatingSites.id }).from(operatingSites)).map(
+              (row) => row.id,
+            )
+          : sites;
+      for (const operatingSiteId of operatingSiteIds) {
+        const [before] = await transaction
+          .select()
+          .from(siteReceivableSettings)
+          .where(eq(siteReceivableSettings.operatingSiteId, operatingSiteId))
+          .limit(1);
+        await transaction
+          .insert(siteReceivableSettings)
+          .values({ ...values, operatingSiteId, updatedAt: new Date() })
+          .onConflictDoUpdate({
+            set: { ...values, updatedAt: new Date() },
+            target: siteReceivableSettings.operatingSiteId,
+          });
+        await audit.record({
+          action: 'receivable_settings.updated',
+          actor: auditActor(context),
+          after: values,
+          before: before
+            ? {
+                alertDaysBeforeClose: before.alertDaysBeforeClose,
+                alertIncludesCash: before.alertIncludesCash,
+                countFromCycleId: before.countFromCycleId,
+                debtAfterDays: before.debtAfterDays,
+                oldDebtWeeks: before.oldDebtWeeks,
+                reminderTemplate: before.reminderTemplate,
+              }
+            : null,
+          correlationId: context.correlationId,
+          entityId: operatingSiteId,
+          entityType: 'operating_site',
+          metadata: {},
+          requestId: context.requestId,
+          source: context.source,
+        });
+      }
+    });
   }
 
   /**

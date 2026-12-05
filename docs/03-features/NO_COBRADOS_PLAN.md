@@ -5,7 +5,7 @@ permita manejar los no cobrados según períodos, borrar los de períodos anteri
 balances, etc. Una parte será la actualización del sistema actual; la otra, la parametrización en el
 panel de control de lo que lo requiera."
 
-Estado: **plan**. Nada implementado todavía.
+Estado: **hecho** (2026-12-05), fases 1 a 6. Ver BACKLOG.
 
 ## 1. Cómo funciona hoy
 

@@ -68,6 +68,14 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         label: 'Métodos de pago',
         permission: 'payments.read',
       },
+      {
+        description:
+          'Desde cuándo y cuándo un pedido sin cobrar es deuda, el aviso del inicio y los motivos de baja.',
+        href: '/app/ajustes/cobros',
+        keywords: ['cobros', 'no cobrados', 'deuda', 'por cobrar', 'baja', 'período de prueba'],
+        label: 'Cobros',
+        permission: 'settings.access',
+      },
     ],
   },
   {

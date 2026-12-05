@@ -329,7 +329,9 @@ describe('por cobrar', () => {
     // Mientras el período está abierto, nada se debe todavía.
     expect((await service.listReceivables({})).items).toEqual([]);
 
+    // Los borradores no son deuda (2026-12-05): los pedidos se confirmaron.
     await client.exec(`update sales_cycles set status = 'CLOSED';
+      update orders set status = 'CONFIRMED';
       update orders set status = 'CANCELLED' where id = '${cancelado.id}';`);
     const deuda = await service.listReceivables({});
     expect(deuda.items).toHaveLength(1);
@@ -356,7 +358,9 @@ describe('el cliente STOCK', () => {
       { ...pedido('2026-10-18'), customerId: 'c0000000-0000-4000-8000-000000000099' },
       contexto,
     );
-    await client.exec(`update sales_cycles set status = 'CLOSED';`);
+    await client.exec(
+      `update sales_cycles set status = 'CLOSED'; update orders set status = 'CONFIRMED';`,
+    );
 
     const deuda = await service.listReceivables({});
     expect(deuda.items.map((item) => item.customer.displayName)).toEqual(['Ana Prueba']);

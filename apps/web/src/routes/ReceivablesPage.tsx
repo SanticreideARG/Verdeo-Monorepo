@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { ActionButton } from '../components/ActionButton.js';
 import { ConfirmDialog } from '../components/ConfirmDialog.js';
 import { DashboardShell } from '../components/DashboardShell.js';
 import { DashboardFailed, DashboardLoading } from '../components/DashboardStatus.js';
+import {
+  ReceivableWriteoffDialog,
+  type WriteoffReason,
+  type WriteoffScope,
+} from '../components/ReceivableWriteoffDialog.js';
 import { apiRequest } from '../lib/api.js';
-import { formatDay, todayInOperation } from '../lib/dates.js';
+import { formatDay, formatMoment, todayInOperation } from '../lib/dates.js';
 import { errorMessage, formatMoney } from '../lib/operations.js';
 import { formatArgentinePhone, whatsappHref } from '../lib/phone.js';
 import { showToast } from '../lib/toast.js';
@@ -16,9 +21,12 @@ export interface ReceivableOrder {
   currency: string;
   cycleAlias: string;
   cycleCloseAt: string;
+  cycleId: string;
   deliveryDate: string;
   id: string;
   items: string;
+  /** El total del pedido; `totalMinor` es lo que falta cobrar. */
+  orderTotalMinor: number;
   paymentExpectation: string;
   publicNumber: string;
   status: string;
@@ -32,47 +40,156 @@ export interface Receivable {
   totalMinor: number;
 }
 
+interface Writeoff {
+  createdAt: string;
+  createdByName: string | null;
+  currency: string;
+  customerName: string;
+  cycleAlias: string;
+  cycleId: string;
+  deliveryDate: string;
+  note: string | null;
+  orderId: string;
+  publicNumber: string;
+  reason: string;
+  totalMinor: number;
+}
+
+interface CollectionSettings {
+  oldDebtWeeks: number;
+  reminderTemplate: string | null;
+}
+
+export interface PeriodSummary {
+  alias: string;
+  closeAt: string;
+  customers: number;
+  id: string;
+  orders: number;
+  totalMinor: number;
+}
+
 type Sort = 'monto' | 'antiguedad';
+type Tab = 'pendiente' | 'baja';
 
 /** "hace 3 semanas": desde cuándo se debe, contado desde la entrega más vieja. */
 export function debtAge(deliveryDate: string | null, today: string): string {
   if (!deliveryDate) return '';
-  const days = Math.max(
-    0,
-    Math.round(
-      (Date.parse(`${today}T12:00:00`) - Date.parse(`${deliveryDate}T12:00:00`)) / 86_400_000,
-    ),
-  );
+  const days = daysSince(deliveryDate, today);
   if (days < 7) return days <= 1 ? 'desde esta semana' : `hace ${String(days)} días`;
   const weeks = Math.floor(days / 7);
   return weeks === 1 ? 'hace 1 semana' : `hace ${String(weeks)} semanas`;
 }
 
-/** El mensaje para mandarle por WhatsApp: cada pedido adeudado y el total. */
-export function reminderText(receivable: Receivable): string {
+function daysSince(deliveryDate: string, today: string): number {
+  return Math.max(
+    0,
+    Math.round(
+      (Date.parse(`${today}T12:00:00`) - Date.parse(`${deliveryDate}T12:00:00`)) / 86_400_000,
+    ),
+  );
+}
+
+/** Deuda vieja (Panel de control → Cobros): se marca, no se da de baja sola. */
+export function isOldDebt(deliveryDate: string | null, today: string, weeks: number): boolean {
+  return deliveryDate !== null && daysSince(deliveryDate, today) >= weeks * 7;
+}
+
+/** Lo que se debe, por período: del más reciente al más viejo. */
+export function periodSummaries(items: readonly Receivable[]): PeriodSummary[] {
+  const byPeriod = new Map<string, PeriodSummary & { customerIds: Set<string> }>();
+  for (const item of items) {
+    for (const order of item.orders) {
+      const entry = byPeriod.get(order.cycleId) ?? {
+        alias: order.cycleAlias,
+        closeAt: order.cycleCloseAt,
+        customerIds: new Set<string>(),
+        customers: 0,
+        id: order.cycleId,
+        orders: 0,
+        totalMinor: 0,
+      };
+      entry.customerIds.add(item.customer.id);
+      entry.customers = entry.customerIds.size;
+      entry.orders += 1;
+      entry.totalMinor += order.totalMinor;
+      byPeriod.set(order.cycleId, entry);
+    }
+  }
+  return [...byPeriod.values()]
+    .map((entry) => ({
+      alias: entry.alias,
+      closeAt: entry.closeAt,
+      customers: entry.customers,
+      id: entry.id,
+      orders: entry.orders,
+      totalMinor: entry.totalMinor,
+    }))
+    .sort((left, right) => right.closeAt.localeCompare(left.closeAt));
+}
+
+/** Sólo lo de un período: cada cliente con sus pedidos de ese período y su total. */
+export function inPeriod(items: readonly Receivable[], cycleId: string): Receivable[] {
+  if (!cycleId) return [...items];
+  return items.flatMap((item) => {
+    const orders = item.orders.filter((order) => order.cycleId === cycleId);
+    if (orders.length === 0) return [];
+    return [
+      {
+        ...item,
+        oldestDeliveryDate: orders[0]?.deliveryDate ?? null,
+        orders,
+        totalMinor: orders.reduce((sum, order) => sum + order.totalMinor, 0),
+      },
+    ];
+  });
+}
+
+/**
+ * El mensaje para mandarle por WhatsApp: cada pedido adeudado y el total. Con el texto del Panel de
+ * control (Cobros), si hay: `{nombre}`, `{detalle}` y `{total}` se reemplazan.
+ */
+export function reminderText(receivable: Receivable, template?: string | null): string {
   const firstName = receivable.customer.displayName.split(/\s+/)[0] ?? '';
   const currency = receivable.orders[0]?.currency ?? 'ARS';
   const lines = receivable.orders.map(
     (order) =>
       `• ${formatDay(order.deliveryDate)}: ${order.items} — ${formatMoney(order.totalMinor, order.currency)}`,
   );
+  const total = formatMoney(receivable.totalMinor, currency);
+  if (template?.trim()) {
+    return template
+      .replaceAll('{nombre}', firstName)
+      .replaceAll('{detalle}', lines.join('\n'))
+      .replaceAll('{total}', total);
+  }
   return [
     `¡Hola${firstName ? ` ${firstName}` : ''}! Te escribimos de Verdeo: nos figura pendiente de pago:`,
     ...lines,
-    `Total: ${formatMoney(receivable.totalMinor, currency)}.`,
+    `Total: ${total}.`,
     'Si ya lo pagaste, avisanos así lo registramos. ¡Gracias!',
   ].join('\n');
 }
 
 /**
- * "Por cobrar" (DISH_IDENTITY_AND_DEBTORS_PLAN.md, fase 4).
+ * "Por cobrar" (DISH_IDENTITY_AND_DEBTORS_PLAN.md fase 4; NO_COBRADOS_PLAN.md, 2026-12-05).
  *
- * Los clientes con pedidos impagos de períodos ya cerrados. No es un registro aparte: sale de los
- * pedidos, así que tildarlo cobrado acá o en Pedidos lo saca de la lista.
+ * Los clientes con pedidos impagos, con la definición de deuda de la base: sin borradores, sin el
+ * cliente Stock, sin lo dado de baja, desde el período de corte. Arriba, lo que se debe por
+ * período; cada período se puede mirar solo o dar de baja entero. No es un registro aparte: cobrar
+ * el pedido (acá o en Pedidos) lo saca de la lista; darlo de baja también, sin tocar el pedido.
  */
 export function ReceivablesPage() {
   const { failed, logout, profile } = useDashboardProfile();
   const [items, setItems] = useState<Receivable[] | null>(null);
+  const [writeoffs, setWriteoffs] = useState<Writeoff[] | null>(null);
+  const [reasons, setReasons] = useState<WriteoffReason[]>([]);
+  const [settings, setSettings] = useState<CollectionSettings>({
+    oldDebtWeeks: 6,
+    reminderTemplate: null,
+  });
+  const [tab, setTab] = useState<Tab>('pendiente');
+  const [period, setPeriod] = useState('');
   const [sort, setSort] = useState<Sort>('monto');
   const [open, setOpen] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -81,24 +198,41 @@ export function ReceivablesPage() {
     orderIds: readonly string[];
     totalMinor: number;
   } | null>(null);
+  const [writingOff, setWritingOff] = useState<WriteoffScope | null>(null);
+  const [restoring, setRestoring] = useState<Writeoff | null>(null);
 
   const permissions = profile?.permissions ?? [];
   const canRead = permissions.includes('payments.read');
+  // Da de baja quien puede cobrar (NO_COBRADOS_PLAN.md §6).
   const canCollect = permissions.includes('orders.edit');
 
   const load = useCallback(async () => {
-    const response = await apiRequest('/api/v1/receivables');
+    const [response, done, reasonList, settingsResponse] = await Promise.all([
+      apiRequest('/api/v1/receivables'),
+      apiRequest('/api/v1/receivables/write-offs', { notify: false }),
+      apiRequest('/api/v1/receivables/reasons', { notify: false }),
+      apiRequest('/api/v1/receivables/settings', { notify: false }),
+    ]);
     if (!response.ok) {
       setMessage(await errorMessage(response));
       setItems([]);
-      return;
+    } else {
+      setItems(((await response.json()) as { items: Receivable[] }).items);
     }
-    setItems(((await response.json()) as { items: Receivable[] }).items);
+    setWriteoffs(done.ok ? ((await done.json()) as { items: Writeoff[] }).items : []);
+    if (reasonList.ok) {
+      setReasons(((await reasonList.json()) as { items: WriteoffReason[] }).items);
+    }
+    if (settingsResponse.ok) setSettings((await settingsResponse.json()) as CollectionSettings);
   }, []);
 
   useEffect(() => {
     if (canRead) void load();
   }, [canRead, load]);
+
+  const periods = useMemo(() => periodSummaries(items ?? []), [items]);
+  // Si el período elegido ya no tiene deudas (se cobró o se dio de baja), se vuelve a todos.
+  const activePeriod = periods.some((entry) => entry.id === period) ? period : '';
 
   /** Marcar como cobrado pide confirmación (2026-10-23): dice a quién y cuánto. */
   function askCollect(orderIds: readonly string[], customerName: string, totalMinor: number) {
@@ -126,6 +260,19 @@ export function ReceivablesPage() {
     await load();
   }
 
+  async function restore(entry: Writeoff) {
+    const response = await apiRequest(`/api/v1/receivables/write-offs/${entry.orderId}`, {
+      method: 'DELETE',
+    });
+    setRestoring(null);
+    if (!response.ok) {
+      setMessage(await errorMessage(response));
+      return;
+    }
+    showToast(`El pedido de ${entry.customerName} volvió a Por cobrar.`);
+    await load();
+  }
+
   if (failed) return <DashboardFailed label="lo que hay por cobrar" />;
   if (!profile) return <DashboardLoading />;
 
@@ -141,13 +288,15 @@ export function ReceivablesPage() {
   }
 
   const today = todayInOperation();
-  const sorted = [...(items ?? [])].sort((left, right) =>
+  const visible = inPeriod(items ?? [], activePeriod);
+  const sorted = [...visible].sort((left, right) =>
     sort === 'monto'
       ? right.totalMinor - left.totalMinor
       : (left.oldestDeliveryDate ?? '').localeCompare(right.oldestDeliveryDate ?? ''),
   );
   const grandTotal = sorted.reduce((sum, item) => sum + item.totalMinor, 0);
   const currency = sorted[0]?.orders[0]?.currency ?? 'ARS';
+  const canWriteOff = canCollect && reasons.length > 0;
 
   return (
     <DashboardShell profile={profile} onLogout={() => void logout()}>
@@ -157,10 +306,11 @@ export function ReceivablesPage() {
             <p className="dashboard-kicker">Cobros</p>
             <h1 className="text-2xl font-semibold text-forest">Por cobrar</h1>
             <p className="mt-1 text-sm text-ink-muted">
-              Pedidos de períodos cerrados que todavía no figuran cobrados.
+              Pedidos que todavía no figuran cobrados, de los períodos que ya cuentan como deuda. Lo
+              que se da de baja sale de acá sin cambiar el pedido ni los totales del período.
             </p>
           </div>
-          {items && items.length > 0 ? (
+          {tab === 'pendiente' && sorted.length > 0 ? (
             <p className="receivables-total">
               <strong>{formatMoney(grandTotal, currency)}</strong>
               <span>{sorted.length === 1 ? '1 cliente' : `${String(sorted.length)} clientes`}</span>
@@ -168,31 +318,121 @@ export function ReceivablesPage() {
           ) : null}
         </header>
 
+        <div className="receivables-tabs mt-4" role="tablist">
+          <button
+            aria-selected={tab === 'pendiente'}
+            className={tab === 'pendiente' ? 'is-active' : ''}
+            onClick={() => setTab('pendiente')}
+            role="tab"
+            type="button"
+          >
+            Por cobrar
+          </button>
+          <button
+            aria-selected={tab === 'baja'}
+            className={tab === 'baja' ? 'is-active' : ''}
+            onClick={() => setTab('baja')}
+            role="tab"
+            type="button"
+          >
+            Dados de baja{writeoffs && writeoffs.length > 0 ? ` (${String(writeoffs.length)})` : ''}
+          </button>
+        </div>
+
         {message ? (
           <p className="screen-notice mt-4" role="alert">
             {message}
           </p>
         ) : null}
 
-        {items === null ? (
+        {tab === 'baja' ? (
+          <WriteoffList
+            canRestore={canCollect}
+            items={writeoffs}
+            onRestore={(entry) => setRestoring(entry)}
+          />
+        ) : items === null ? (
           <p className="mt-6 text-ink-muted">Cargando…</p>
         ) : items.length === 0 ? (
           <p className="empty-state mt-6">No hay nada pendiente de cobro. 🎉</p>
         ) : (
           <>
-            <label className="field receivables-sort mt-5">
-              Ordenar por
-              <select onChange={(event) => setSort(event.target.value as Sort)} value={sort}>
-                <option value="monto">Lo que más se debe</option>
-                <option value="antiguedad">La deuda más vieja</option>
-              </select>
-            </label>
+            <h2 className="receivables-subtitle mt-5">Por período</h2>
+            <ul className="receivables-periods">
+              {periods.map((entry) => (
+                <li className={entry.id === activePeriod ? 'is-active' : ''} key={entry.id}>
+                  <button
+                    aria-pressed={entry.id === activePeriod}
+                    className="receivables-period-pick"
+                    onClick={() => setPeriod(entry.id === activePeriod ? '' : entry.id)}
+                    type="button"
+                  >
+                    <strong>{entry.alias}</strong>
+                    <small>
+                      {entry.orders === 1 ? '1 pedido' : `${String(entry.orders)} pedidos`} ·{' '}
+                      {entry.customers === 1 ? '1 cliente' : `${String(entry.customers)} clientes`}
+                    </small>
+                    <span>{formatMoney(entry.totalMinor, currency)}</span>
+                  </button>
+                  {canWriteOff ? (
+                    <span className="receivables-period-actions">
+                      <button
+                        className="link-button"
+                        onClick={() =>
+                          setWritingOff({ cycleId: entry.id, title: `lo de ${entry.alias}` })
+                        }
+                        type="button"
+                      >
+                        Dar de baja este período
+                      </button>
+                      <button
+                        className="link-button"
+                        onClick={() =>
+                          setWritingOff({
+                            title: `todo lo no cobrado hasta ${entry.alias}, inclusive`,
+                            upToCycleId: entry.id,
+                          })
+                        }
+                        type="button"
+                      >
+                        y los anteriores
+                      </button>
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+
+            <div className="receivables-filters mt-5">
+              <label className="field">
+                Período
+                <select onChange={(event) => setPeriod(event.target.value)} value={activePeriod}>
+                  <option value="">Todos</option>
+                  {periods.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.alias}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                Ordenar por
+                <select onChange={(event) => setSort(event.target.value as Sort)} value={sort}>
+                  <option value="monto">Lo que más se debe</option>
+                  <option value="antiguedad">La deuda más vieja</option>
+                </select>
+              </label>
+            </div>
             <ul className="receivables-list mt-4">
               {sorted.map((item) => {
                 const number = item.customer.whatsapp ?? item.customer.phone;
                 const expanded = open === item.customer.id;
+                const old = isOldDebt(item.oldestDeliveryDate, today, settings.oldDebtWeeks);
                 return (
-                  <li className="operation-card" key={item.customer.id}>
+                  <li
+                    className={`operation-card${old ? ' is-old-debt' : ''}`}
+                    key={item.customer.id}
+                  >
                     <button
                       aria-expanded={expanded}
                       className="receivables-row"
@@ -206,6 +446,7 @@ export function ReceivablesPage() {
                             ? '1 pedido'
                             : `${String(item.orders.length)} pedidos`}{' '}
                           · {debtAge(item.oldestDeliveryDate, today)}
+                          {old ? ' · deuda vieja' : ''}
                         </small>
                       </span>
                       <strong className="receivables-amount">
@@ -224,6 +465,9 @@ export function ReceivablesPage() {
                                 · {order.cycleAlias}
                                 <small>
                                   {order.items} · {order.paymentExpectation}
+                                  {order.orderTotalMinor !== order.totalMinor
+                                    ? ` · falta ${formatMoney(order.totalMinor, order.currency)} de ${formatMoney(order.orderTotalMinor, order.currency)}`
+                                    : ''}
                                 </small>
                               </span>
                               <span className="receivables-order-actions">
@@ -243,6 +487,20 @@ export function ReceivablesPage() {
                                     Cobrado
                                   </ActionButton>
                                 ) : null}
+                                {canWriteOff ? (
+                                  <button
+                                    className="link-button"
+                                    onClick={() =>
+                                      setWritingOff({
+                                        orderIds: [order.id],
+                                        title: `el pedido de ${item.customer.displayName} del ${formatDay(order.deliveryDate)}`,
+                                      })
+                                    }
+                                    type="button"
+                                  >
+                                    Dar de baja
+                                  </button>
+                                ) : null}
                               </span>
                             </li>
                           ))}
@@ -251,7 +509,10 @@ export function ReceivablesPage() {
                           {number ? (
                             <a
                               className="button button-secondary"
-                              href={whatsappHref(number, reminderText(item))}
+                              href={whatsappHref(
+                                number,
+                                reminderText(item, settings.reminderTemplate),
+                              )}
                               rel="noreferrer"
                               target="_blank"
                             >
@@ -275,6 +536,20 @@ export function ReceivablesPage() {
                               Cobrar todo
                             </ActionButton>
                           ) : null}
+                          {canWriteOff && item.orders.length > 1 ? (
+                            <button
+                              className="link-button"
+                              onClick={() =>
+                                setWritingOff({
+                                  orderIds: item.orders.map((order) => order.id),
+                                  title: `lo de ${item.customer.displayName}${activePeriod ? ' en este período' : ''}`,
+                                })
+                              }
+                              type="button"
+                            >
+                              Dar de baja todo
+                            </button>
+                          ) : null}
                         </div>
                       </div>
                     ) : null}
@@ -297,6 +572,73 @@ export function ReceivablesPage() {
           title="¿Ya pagó?"
         />
       ) : null}
+      {writingOff ? (
+        <ReceivableWriteoffDialog
+          onCancel={() => setWritingOff(null)}
+          onDone={(result) => {
+            setWritingOff(null);
+            showToast(
+              `${result.orders === 1 ? '1 pedido dado' : `${String(result.orders)} pedidos dados`} de baja (${formatMoney(result.totalMinor, 'ARS')}).`,
+            );
+            void load();
+          }}
+          reasons={reasons}
+          scope={writingOff}
+        />
+      ) : null}
+      {restoring ? (
+        <ConfirmDialog
+          confirmLabel="Volver a Por cobrar"
+          detail={`El pedido de ${restoring.customerName} (${formatMoney(restoring.totalMinor, restoring.currency)}, ${restoring.cycleAlias}) vuelve a figurar como no cobrado.`}
+          onCancel={() => setRestoring(null)}
+          onConfirm={() => restore(restoring)}
+          title="¿Volver a Por cobrar?"
+        />
+      ) : null}
     </DashboardShell>
+  );
+}
+
+/** Lo dado de baja: qué, cuándo, quién y por qué, con la vuelta atrás. */
+function WriteoffList({
+  canRestore,
+  items,
+  onRestore,
+}: {
+  canRestore: boolean;
+  items: Writeoff[] | null;
+  onRestore: (entry: Writeoff) => void;
+}) {
+  if (items === null) return <p className="mt-6 text-ink-muted">Cargando…</p>;
+  if (items.length === 0) {
+    return <p className="empty-state mt-6">No hay deudas dadas de baja.</p>;
+  }
+  return (
+    <ul className="receivables-writeoffs mt-4">
+      {items.map((entry) => (
+        <li className="operation-card" key={entry.orderId}>
+          <span>
+            <strong>{entry.customerName}</strong> ·{' '}
+            <Link to={`/app/pedidos/${entry.orderId}`}>
+              Entrega {formatDay(entry.deliveryDate)}
+            </Link>{' '}
+            · {entry.cycleAlias}
+            <small>
+              {entry.reason}
+              {entry.note ? ` — ${entry.note}` : ''} · {formatMoment(entry.createdAt)}
+              {entry.createdByName ? ` · ${entry.createdByName}` : ''}
+            </small>
+          </span>
+          <span className="receivables-order-actions">
+            <strong>{formatMoney(entry.totalMinor, entry.currency)}</strong>
+            {canRestore ? (
+              <button className="link-button" onClick={() => onRestore(entry)} type="button">
+                Volver a Por cobrar
+              </button>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

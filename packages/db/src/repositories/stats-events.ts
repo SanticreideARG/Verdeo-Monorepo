@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 
 import type { Database } from '../index.js';
+import { owingSql } from './receivables-sql.js';
 
 /**
  * "Lo que pasó" en Estadísticas (STATS_REDESIGN_PLAN.md): eventos que salen de los datos, calculados
@@ -50,7 +51,10 @@ const IS_CASH = sql`coalesce(
 export const CUSTOMER_MILESTONE = 25;
 /** Desde cuánto se mira una caída de un menú: con dos o tres unidades, cualquier cambio es "fuerte". */
 const MIX_MIN_UNITS = 6;
-/** Cuántos días antes del cierre empieza a importar lo que falta cobrar. */
+/**
+ * Cuántos días antes del cierre empieza a importar lo que falta cobrar, si la ciudad no dice otra
+ * cosa (Panel de control → Cobros).
+ */
 const COLLECTION_WINDOW_DAYS = 2;
 
 export async function statsEvents(
@@ -166,15 +170,27 @@ export async function statsEvents(
     }
   }
 
-  // Lo que falta cobrar que no es efectivo, cuando el cierre está cerca o ya pasó.
+  /*
+   * Lo que falta cobrar, cuando el cierre está cerca o ya pasó. Con la misma definición de deuda
+   * (sin borradores ni lo dado de baja); la ventana y si el efectivo cuenta, de la ciudad.
+   */
+  const [collection] = site
+    ? await rows(
+        database,
+        sql`select alert_days_before_close, alert_includes_cash from site_receivable_settings
+            where operating_site_id = ${site}::uuid`,
+      )
+    : [];
+  const windowDays = Number(collection?.alert_days_before_close ?? COLLECTION_WINDOW_DAYS);
+  const includesCash = collection?.alert_includes_cash === true;
   const closeAt = new Date(String(current.close_at)).getTime();
-  if (closeAt - Date.parse(now) <= COLLECTION_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
+  if (closeAt - Date.parse(now) <= windowDays * 24 * 60 * 60 * 1000) {
     const [unpaid] = await rows(
       database,
       sql`select count(*)::int as total, coalesce(sum(o.total_minor), 0)::bigint as amount
           from orders o
-          where ${real} and o.sales_cycle_id = ${cycleId}::uuid and o.paid_at is null
-            and o.total_minor > 0 and not ${IS_CASH}`,
+          where ${real} and o.sales_cycle_id = ${cycleId}::uuid and ${owingSql('o')}
+            ${includesCash ? sql`` : sql`and not ${IS_CASH}`}`,
     );
     const total = Number(unpaid?.total ?? 0);
     if (total > 0) {
@@ -182,7 +198,7 @@ export async function statsEvents(
         href: '/app/por-cobrar',
         key: `cobro:${cycleId}:${String(total)}`,
         kind: 'cobro',
-        text: `${String(total)} ${plural(total, 'pedido', 'pedidos')} de ${alias} sin efectivo ${plural(total, 'sigue', 'siguen')} sin cobrar ${closeAt < Date.parse(now) ? 'después del cierre' : 'a días del cierre'}.`,
+        text: `${String(total)} ${plural(total, 'pedido', 'pedidos')} de ${alias}${includesCash ? '' : ' sin efectivo'} ${plural(total, 'sigue', 'siguen')} sin cobrar ${closeAt < Date.parse(now) ? 'después del cierre' : 'a días del cierre'}.`,
         tone: 'warning',
       });
     }

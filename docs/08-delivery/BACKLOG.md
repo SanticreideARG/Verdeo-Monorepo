@@ -197,10 +197,11 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 Plan en [NO_COBRADOS_PLAN.md](../03-features/NO_COBRADOS_PLAN.md). Los pedidos de los períodos de prueba figuran como deuda: no hay fecha de corte, y la única forma de sacarlos es tildarlos cobrados (que cambia los balances).
 
 - [x] Fase 1: migración 0089 (`receivable_writeoffs`, `receivable_writeoff_reasons` con cinco motivos, `site_receivable_settings`). Sin permiso nuevo: da de baja quien cobra.
-- [ ] Fase 2: una sola definición de "no cobrado" para Por cobrar, Clientes, la ficha, el inicio, el asistente y el Excel del cierre. Sin borradores; Stock fuera en todas; pagos divididos, lo que falta.
-- [ ] Fase 3: dar de baja una deuda sin tocar el pedido (por pedido, cliente, período, y todo hasta un período), con motivo, auditoría y vuelta atrás.
-- [ ] Fase 4: Por cobrar por períodos, con totales por período y la pestaña "Dados de baja".
-- [ ] Fase 5: Panel de control → Cobros (contar desde, cuándo pasa a deuda, aviso del inicio, motivos, deuda vieja, mensaje de WhatsApp).
+- [x] Fase 2: una sola definición (`receivables-sql.ts`: `owingSql`, `dueSql`, `receivableSql`, `owedMinorSql`) para Por cobrar, la deuda de Clientes, la ficha, el asistente y el Excel del cierre; la alerta del inicio usa `owingSql` con su ventana. Sin borradores; Stock fuera en todas; en un pago dividido, lo que falta (`orderTotalMinor` y `totalMinor`).
+- [x] Fase 3: `POST /api/v1/receivables/write-offs` (pedidos, cliente, período o `upToCycleId`; `preview`), `DELETE …/write-offs/:id`, `GET …/write-offs`. Con `orders.edit`; un registro de auditoría por pedido (`receivable.written_off`, `receivable.restored`). Por cliente, período o "hasta", sólo períodos cerrados; la fecha de corte no limita lo que se da de baja.
+- [x] Fase 4: Por cobrar con "Por período" (totales, filtro, "Dar de baja este período" / "y los anteriores"), "Dar de baja" por pedido y cliente, deuda vieja en rojo, pestaña "Dados de baja" con "Volver a Por cobrar".
+- [x] Fase 5: Panel de control → Cobros (`/app/ajustes/cobros`, `GET/PUT /api/v1/receivables/settings`, motivos en `/api/v1/receivables/reasons`): contar desde, cuándo pasa a deuda (al cierre o N días después de la entrega), aviso del inicio (días y efectivo), deuda vieja, mensaje de WhatsApp, motivos. De la ciudad elegida arriba o "todas las ciudades".
+- [ ] Sacar los períodos de prueba en producción: Cobros → "Contar la deuda desde" el primer período real, o Por cobrar → "y los anteriores" sobre el último de prueba con el motivo "Período de prueba". Lo decide quien opera.
 - [x] Decisiones (§6 del plan): la baja vale para todos; fecha de corte y baja; da de baja quien cobra; los borradores no son deuda.
 
 ## Etiquetas: el stock con nombre, sin fecha de elaboración (2026-12-04)

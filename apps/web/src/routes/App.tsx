@@ -23,6 +23,7 @@ import { ChatLinksPage } from './ChatLinksPage.js';
 import { MessageTemplatesPage } from './MessageTemplatesPage.js';
 import { NoticesPage } from './NoticesPage.js';
 import { ReceivablesPage } from './ReceivablesPage.js';
+import { ReceivablesSettingsPage } from './ReceivablesSettingsPage.js';
 import { ChatPage } from './ChatPage.js';
 import { CustomersPage } from './CustomersPage.js';
 import { DeliverySheetPage } from './DeliverySheetPage.js';
@@ -471,6 +472,14 @@ export function App() {
           element={
             <SettingsGate>
               <AssistantSettingsPage />
+            </SettingsGate>
+          }
+        />
+        <Route
+          path="/app/ajustes/cobros"
+          element={
+            <SettingsGate>
+              <ReceivablesSettingsPage />
             </SettingsGate>
           }
         />

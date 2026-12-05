@@ -11892,8 +11892,145 @@ label.field:has(> input[type='radio']) {
 .receivables-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
   margin-top: 0.9rem;
+}
+
+/* No cobrados por período y dados de baja (NO_COBRADOS_PLAN.md, 2026-12-05). */
+.receivables-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--db-border-soft, var(--border-hairline));
+}
+.receivables-tabs button {
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0.45rem 0.8rem;
+  background: none;
+  color: var(--color-ink-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.receivables-tabs button.is-active {
+  border-bottom-color: var(--color-forest);
+  color: var(--color-forest);
+}
+.receivables-subtitle {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.receivables-periods {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.receivables-periods > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  border: 1px solid var(--db-border-soft, var(--border-hairline));
+  border-radius: 0.6rem;
+  padding: 0.45rem 0.75rem;
+}
+.receivables-periods > li.is-active {
+  border-color: var(--color-forest);
+  background: rgb(23 76 60 / 6%);
+}
+.receivables-period-pick {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.receivables-period-pick small {
+  color: var(--color-ink-muted);
+}
+.receivables-period-pick span {
+  margin-left: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.receivables-period-actions {
+  display: inline-flex;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+.receivables-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.receivables-filters .field {
+  min-width: 12rem;
+}
+.receivables-list > li.is-old-debt {
+  border-left: 4px solid var(--db-danger, #b3261e);
+}
+.receivables-writeoffs {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.receivables-writeoffs > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.receivables-writeoffs > li > span:first-child {
+  display: grid;
+  min-width: 0;
+}
+.receivables-writeoffs small {
+  color: var(--color-ink-muted);
+  font-size: 0.8rem;
+}
+.receivable-reasons {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 32rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.receivable-reasons > li,
+.receivable-reasons-add {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 32rem;
+}
+.receivable-reasons input,
+.receivable-reasons-add input {
+  flex: 1;
+  min-width: 0;
+}
+.receivable-reasons > li.is-inactive input {
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
+}
+.writeoff-preview {
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--db-warning-soft, rgb(197 138 0 / 12%));
 }
 .crm-debt {
   margin: 0 0 0.75rem;

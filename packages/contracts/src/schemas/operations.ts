@@ -2157,9 +2157,12 @@ export const ReceivablesResponseSchema = z.object({
           currency: z.string(),
           cycleAlias: z.string(),
           cycleCloseAt: IsoDateTimeSchema,
+          cycleId: UuidSchema,
           deliveryDate: z.string(),
           id: UuidSchema,
           items: z.string(),
+          /** El total del pedido. `totalMinor` es lo que falta: un pago dividido puede estar a medias. */
+          orderTotalMinor: z.number().int(),
           paymentExpectation: z.string(),
           publicNumber: z.string(),
           status: z.string(),
@@ -2169,6 +2172,85 @@ export const ReceivablesResponseSchema = z.object({
       totalMinor: z.number().int(),
     }),
   ),
+});
+
+/*
+ * No cobrados (NO_COBRADOS_PLAN.md, 2026-12-05): dar de baja una deuda sin tocar el pedido.
+ * Se elige qué: pedidos sueltos, todo lo de un cliente, de un período, o todo hasta un período.
+ */
+export const ReceivableWriteoffRequestSchema = z
+  .object({
+    customerId: UuidSchema.optional(),
+    cycleId: UuidSchema.optional(),
+    note: z.string().trim().max(500).optional(),
+    orderIds: z.array(UuidSchema).min(1).max(500).optional(),
+    preview: z.boolean().optional(),
+    reasonId: UuidSchema,
+    /** Todo lo de los períodos que abren hasta éste, inclusive. */
+    upToCycleId: UuidSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      [value.orderIds, value.customerId, value.cycleId, value.upToCycleId].filter(Boolean).length >=
+      1,
+    { message: 'Elegí qué dar de baja.' },
+  );
+
+export const ReceivableWriteoffResultSchema = z.object({
+  customers: z.number().int(),
+  orders: z.number().int(),
+  preview: z.boolean(),
+  totalMinor: z.number().int(),
+});
+
+export const ReceivableWriteoffListSchema = z.object({
+  items: z.array(
+    z.object({
+      createdAt: IsoDateTimeSchema,
+      createdByName: z.string().nullable(),
+      currency: z.string(),
+      customerName: z.string(),
+      cycleAlias: z.string(),
+      cycleId: UuidSchema,
+      deliveryDate: z.string(),
+      note: z.string().nullable(),
+      orderId: UuidSchema,
+      publicNumber: z.string(),
+      reason: z.string(),
+      totalMinor: z.number().int(),
+    }),
+  ),
+});
+
+export const ReceivableWriteoffReasonSchema = z.object({
+  active: z.boolean(),
+  id: UuidSchema,
+  label: z.string(),
+  sortOrder: z.number().int(),
+});
+
+export const ReceivableWriteoffReasonListSchema = z.object({
+  items: z.array(ReceivableWriteoffReasonSchema),
+});
+
+export const ReceivableWriteoffReasonRequestSchema = z.object({
+  active: z.boolean().optional(),
+  label: z.string().trim().min(1).max(60),
+});
+
+/** Panel de control → Cobros, por ciudad. */
+export const ReceivableSettingsSchema = z.object({
+  alertDaysBeforeClose: z.number().int().min(0).max(14),
+  alertIncludesCash: z.boolean(),
+  countFromCycleId: UuidSchema.nullable(),
+  debtAfterDays: z.number().int().min(0).max(120).nullable(),
+  oldDebtWeeks: z.number().int().min(1).max(104),
+  reminderTemplate: z.string().max(1000).nullable(),
+});
+
+export const ReceivableSettingsRequestSchema = ReceivableSettingsSchema.extend({
+  /** Guardar lo mismo en todas las ciudades. */
+  allSites: z.boolean().optional(),
 });
 
 /** Mover un pedido a otra ciudad. Con `preview` se calcula y no se guarda. */

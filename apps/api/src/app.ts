@@ -184,6 +184,14 @@ import {
   OrderDeleteRequestSchema,
   OrderDeleteResponseSchema,
   ReceivablesResponseSchema,
+  ReceivableSettingsRequestSchema,
+  ReceivableSettingsSchema,
+  ReceivableWriteoffListSchema,
+  ReceivableWriteoffReasonListSchema,
+  ReceivableWriteoffReasonRequestSchema,
+  ReceivableWriteoffReasonSchema,
+  ReceivableWriteoffRequestSchema,
+  ReceivableWriteoffResultSchema,
   StockLotListResponseSchema,
   StockLotCreateRequestSchema,
   KitchenSheetListResponseSchema,
@@ -939,6 +947,42 @@ interface OperationsEngine {
     cycleId?: string | undefined;
     operatingSiteId?: string | null | undefined;
   }): Promise<unknown>;
+  writeOffReceivables?(
+    input: {
+      customerId?: string | undefined;
+      cycleId?: string | undefined;
+      note?: string | undefined;
+      operatingSiteId?: string | null | undefined;
+      orderIds?: readonly string[] | undefined;
+      preview?: boolean | undefined;
+      reasonId: string;
+      upToCycleId?: string | undefined;
+    },
+    context: OperationsContext,
+  ): Promise<unknown>;
+  restoreReceivable?(orderId: string, context: OperationsContext): Promise<void>;
+  listReceivableWriteoffs?(input: {
+    operatingSiteId?: string | null | undefined;
+  }): Promise<unknown>;
+  listReceivableWriteoffReasons?(input?: { all?: boolean }): Promise<unknown>;
+  saveReceivableWriteoffReason?(
+    id: string | null,
+    input: { active?: boolean | undefined; label: string },
+    context: OperationsContext,
+  ): Promise<unknown>;
+  receivableSettings?(operatingSiteId: string): Promise<unknown>;
+  saveReceivableSettings?(
+    sites: readonly string[] | 'all',
+    input: {
+      alertDaysBeforeClose: number;
+      alertIncludesCash: boolean;
+      countFromCycleId: string | null;
+      debtAfterDays: number | null;
+      oldDebtWeeks: number;
+      reminderTemplate: string | null;
+    },
+    context: OperationsContext,
+  ): Promise<void>;
   orderHistory(orderId: string): Promise<unknown>;
   orderLabels(orderId: string): Promise<unknown>;
   orderRevisionHistory(orderId: string): Promise<unknown>;
@@ -3049,6 +3093,7 @@ export function createApp(options: CreateAppOptions) {
   app.use('/api/v1/orders/*', requireAuthentication, resolveScopeSelection);
   // Por cobrar: con sesión y con la ciudad elegida arriba.
   app.use('/api/v1/receivables', requireAuthentication, resolveScopeSelection);
+  app.use('/api/v1/receivables/*', requireAuthentication, resolveScopeSelection);
   app.use('/api/v1/production/*', requireAuthentication, resolveScopeSelection);
   app.use('/api/v1/surplus/*', requireAuthentication);
   app.use('/api/v1/menu-catalog/*', requireAuthentication);
@@ -7224,6 +7269,133 @@ export function createApp(options: CreateAppOptions) {
     });
     context.header('cache-control', 'private, no-store');
     return context.json(ReceivablesResponseSchema.parse(contractValue(receivables)));
+  });
+
+  /*
+   * Dar de baja deudas sin tocar los pedidos (NO_COBRADOS_PLAN.md §3.2): lo hace quien puede cobrar.
+   * Con `preview`, cuenta y no guarda. En la ciudad elegida arriba (todas, en la vista global).
+   */
+  app.post('/api/v1/receivables/write-offs', async (context) => {
+    const session = context.get('session');
+    if (!session.permissions.includes('orders.edit')) return forbidden(context);
+    const input = ReceivableWriteoffRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!input.success)
+      return badRequest(context, 'Revisá qué querés dar de baja.', input.error.issues);
+    const operations = requireOperations();
+    if (!operations.writeOffReceivables) return badRequest(context, 'No disponible.');
+    const result = await operations.writeOffReceivables(
+      { ...input.data, operatingSiteId: context.get('scope')?.operatingSiteId ?? null },
+      { ...operationsContext(context), actorUserId: session.userId },
+    );
+    return context.json(ReceivableWriteoffResultSchema.parse(result));
+  });
+
+  app.get('/api/v1/receivables/write-offs', async (context) => {
+    if (!context.get('session').permissions.includes('payments.read')) return forbidden(context);
+    const operations = requireOperations();
+    const list = operations.listReceivableWriteoffs
+      ? await operations.listReceivableWriteoffs({
+          operatingSiteId: context.get('scope')?.operatingSiteId ?? null,
+        })
+      : { items: [] };
+    context.header('cache-control', 'private, no-store');
+    return context.json(ReceivableWriteoffListSchema.parse(contractValue(list)));
+  });
+
+  // Volver a Por cobrar una deuda dada de baja.
+  app.delete('/api/v1/receivables/write-offs/:id', async (context) => {
+    const session = context.get('session');
+    if (!session.permissions.includes('orders.edit')) return forbidden(context);
+    const params = IdParamSchema.safeParse({ id: context.req.param('id') });
+    if (!params.success) return badRequest(context, 'Revisá el pedido.');
+    const operations = requireOperations();
+    if (!operations.restoreReceivable) return badRequest(context, 'No disponible.');
+    await operations.restoreReceivable(params.data.id, {
+      ...operationsContext(context),
+      actorUserId: session.userId,
+    });
+    return context.body(null, 204);
+  });
+
+  // Los motivos de baja: los lee quien ve los cobros; ?all=true, también los desactivados.
+  app.get('/api/v1/receivables/reasons', async (context) => {
+    if (!context.get('session').permissions.includes('payments.read')) return forbidden(context);
+    const operations = requireOperations();
+    const list = operations.listReceivableWriteoffReasons
+      ? await operations.listReceivableWriteoffReasons({ all: context.req.query('all') === 'true' })
+      : { items: [] };
+    return context.json(ReceivableWriteoffReasonListSchema.parse(list));
+  });
+
+  // Crearlos, renombrarlos y desactivarlos: Panel de control.
+  for (const [method, path] of [
+    ['post', '/api/v1/receivables/reasons'],
+    ['put', '/api/v1/receivables/reasons/:id'],
+  ] as const) {
+    app[method](path, async (context) => {
+      const session = context.get('session');
+      if (!session.permissions.includes('settings.access')) return forbidden(context);
+      const id = method === 'put' ? IdParamSchema.safeParse({ id: context.req.param('id') }) : null;
+      const input = ReceivableWriteoffReasonRequestSchema.safeParse(
+        await context.req.json().catch(() => null),
+      );
+      if ((id && !id.success) || !input.success) return badRequest(context, 'Revisá el motivo.');
+      const operations = requireOperations();
+      if (!operations.saveReceivableWriteoffReason) return badRequest(context, 'No disponible.');
+      const saved = await operations.saveReceivableWriteoffReason(
+        id?.success ? id.data.id : null,
+        input.data,
+        { ...operationsContext(context), actorUserId: session.userId },
+      );
+      return context.json(ReceivableWriteoffReasonSchema.parse(saved));
+    });
+  }
+
+  // Panel de control → Cobros: los parámetros de una ciudad (?siteId=, o la elegida arriba).
+  app.get('/api/v1/receivables/settings', async (context) => {
+    const permissions = context.get('session').permissions;
+    if (!permissions.includes('settings.access') && !permissions.includes('payments.read'))
+      return forbidden(context);
+    const siteId = context.req.query('siteId') ?? context.get('scope')?.operatingSiteId ?? null;
+    const parsed = siteId ? IdParamSchema.safeParse({ id: siteId }) : null;
+    const operations = requireOperations();
+    const settings =
+      parsed?.success && operations.receivableSettings
+        ? await operations.receivableSettings(parsed.data.id)
+        : {
+            alertDaysBeforeClose: 2,
+            alertIncludesCash: false,
+            countFromCycleId: null,
+            debtAfterDays: null,
+            oldDebtWeeks: 6,
+            reminderTemplate: null,
+          };
+    return context.json(ReceivableSettingsSchema.parse(settings));
+  });
+
+  app.put('/api/v1/receivables/settings', async (context) => {
+    const session = context.get('session');
+    if (!session.permissions.includes('settings.access')) return forbidden(context);
+    const input = ReceivableSettingsRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!input.success) return badRequest(context, 'Revisá los parámetros.', input.error.issues);
+    const { allSites, ...values } = input.data;
+    const siteId = context.req.query('siteId') ?? context.get('scope')?.operatingSiteId ?? null;
+    if (!allSites && !siteId)
+      return badRequest(context, 'Elegí una ciudad o "Todas las ciudades".');
+    const parsed = siteId ? IdParamSchema.safeParse({ id: siteId }) : null;
+    if (!allSites && !parsed?.success) return badRequest(context, 'Revisá la ciudad.');
+    const operations = requireOperations();
+    if (!operations.saveReceivableSettings) return badRequest(context, 'No disponible.');
+    await operations.saveReceivableSettings(
+      allSites ? 'all' : [parsed?.success ? parsed.data.id : ''],
+      values,
+      { ...operationsContext(context), actorUserId: session.userId },
+    );
+    return context.body(null, 204);
   });
 
   /*
