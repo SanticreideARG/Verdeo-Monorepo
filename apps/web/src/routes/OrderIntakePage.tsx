@@ -74,7 +74,6 @@ import { routeSheetLink, type DayRoute } from '../lib/routeSheetLink.js';
 import { apiRequest, storedOperatingSiteId } from '../lib/api.js';
 import { AppearanceContext } from '../lib/appearanceContext.js';
 import { describeResponse, type AppError } from '../lib/errors.js';
-import { maskSurname, readMaskSurnames, writeMaskSurnames } from '../lib/maskName.js';
 import {
   buildOrderColumns,
   ORDER_COLUMNS,
@@ -412,13 +411,6 @@ export function OrderIntakePage() {
   const [visibleColumns, setVisibleColumns] = useState<string[]>(() =>
     readStoredColumns(COLUMNS_KEY, DEFAULT_COLUMNS, INTAKE_CATALOGUE),
   );
-  /*
-   * Tapar apellidos.
-   *
-   * Esta es la pantalla que se proyecta cuando se arma la semana, y la planilla que sale de acá va
-   * a cocina y al repartidor. El nombre de pila alcanza para saber de quién es cada vianda.
-   */
-  const [maskSurnames, setMaskSurnames] = useState(readMaskSurnames);
   // Si esta ciudad pide indicaciones alimentarias. Vienen apagadas: se pidió sacarlas.
   const { dietaryInstructionsEnabled } = useOrderFormSettings({ siteId: storedOperatingSiteId() });
 
@@ -778,9 +770,7 @@ export function OrderIntakePage() {
         method: 'PATCH',
         notify: false,
       });
-      const name = maskSurnames
-        ? maskSurname(target.customer.displayName)
-        : target.customer.displayName;
+      const name = target.customer.displayName;
       if (!response.ok) {
         failed.push(`${name} (${(await describeResponse(response)).message})`);
         continue;
@@ -808,9 +798,7 @@ export function OrderIntakePage() {
     return {
       ...column,
       render: (order: OrderSummary) => {
-        const name = maskSurnames
-          ? maskSurname(order.customer.displayName)
-          : order.customer.displayName;
+        const name = order.customer.displayName;
         const options = dateOptions[order.menuId] ?? [];
         // La fecha que tiene, aunque no sea uno de los días de reparto de hoy, para que se vea.
         const choices = options.some((option) => option.date === order.deliveryDate)
@@ -1573,8 +1561,8 @@ export function OrderIntakePage() {
    *
    * No es el CSV de "Ver pedidos": ahí se baja para meter los pedidos en otra herramienta, acá se
    * baja para mirar y reenviar. Trae la lista tal como se ve más las dos consolidaciones que si no
-   * hay que hacer a mano —cuántas viandas de cada tipo y cómo se reparten por zona—, y respeta el
-   * tilde de tapar apellidos, porque un archivo se reenvía todavía más fácil que una pantalla.
+   * hay que hacer a mano: cuántas viandas de cada tipo y cómo se reparten por zona. (Tapar apellidos se
+   * sacó el 2026-12-05.)
    */
   async function exportPeriod() {
     setMessage('');
@@ -1583,7 +1571,6 @@ export function OrderIntakePage() {
     if (periodId && !search.trim()) params.set('cycleId', periodId);
     if (search.trim()) params.set('search', search.trim());
     if (statusFilter && statusFilter !== PENDING_FILTER) params.set('status', statusFilter);
-    if (maskSurnames) params.set('maskSurnames', '1');
     const response = await apiRequest(`/api/v1/orders/export?${params.toString()}`);
     if (!response.ok) {
       setMessage(await errorMessage(response));
@@ -1696,7 +1683,7 @@ export function OrderIntakePage() {
   }
 
   const intakeColumns: readonly OrderColumn[] = [
-    ...buildOrderColumns({ maskSurnames, summary: nextCursor ? listSummary : null }),
+    ...buildOrderColumns({ summary: nextCursor ? listSummary : null }),
     {
       /* Al pie de la tarjeta y sin rótulo: "Acciones" encima de un botón no dice nada. */
       actions: true,
@@ -1709,9 +1696,7 @@ export function OrderIntakePage() {
        */
       cardRender: (order) => {
         const { menu, primary } = orderRowActions(order, permissions);
-        const name = maskSurnames
-          ? maskSurname(order.customer.displayName)
-          : order.customer.displayName;
+        const name = order.customer.displayName;
         return (
           <ActionMenu
             items={[...(primary ? [primary] : []), ...menu].map((action) => ({
@@ -1727,9 +1712,7 @@ export function OrderIntakePage() {
       render: (order) => {
         const { menu, primary } = orderRowActions(order, permissions);
         const run = (key: OrderRowActionKey) => runRowAction(order, key);
-        const name = maskSurnames
-          ? maskSurname(order.customer.displayName)
-          : order.customer.displayName;
+        const name = order.customer.displayName;
         return (
           <div className="row-actions is-compact">
             {primary ? (
@@ -1840,19 +1823,6 @@ export function OrderIntakePage() {
                 </label>
                 <ColumnPicker
                   columns={intakeColumns}
-                  extras={[
-                    {
-                      checked: maskSurnames,
-                      key: 'ocultar-apellidos',
-                      label: 'Ocultar apellidos',
-                      onToggle: () => {
-                        setMaskSurnames((current) => {
-                          writeMaskSurnames(!current);
-                          return !current;
-                        });
-                      },
-                    },
-                  ]}
                   onChange={(next) => {
                     setVisibleColumns(next);
                     writeStoredColumns(COLUMNS_KEY, next);
@@ -2738,7 +2708,7 @@ export function OrderIntakePage() {
                           render: (order: OrderSummary) =>
                             permissions.includes('orders.edit') && paymentMethods.length > 0 ? (
                               <select
-                                aria-label={`Medio de pago de ${maskSurnames ? maskSurname(order.customer.displayName) : order.customer.displayName}`}
+                                aria-label={`Medio de pago de ${order.customer.displayName}`}
                                 className="inline-select"
                                 onChange={(event) => void changePayment(order, event.target.value)}
                                 value={paymentSelectValue(order.paymentExpectation, paymentMethods)}
@@ -2763,7 +2733,7 @@ export function OrderIntakePage() {
                             render: (order: OrderSummary) => (
                               <label className="paid-check">
                                 <input
-                                  aria-label={`${maskSurnames ? maskSurname(order.customer.displayName) : order.customer.displayName} es cliente nuevo`}
+                                  aria-label={`${order.customer.displayName} es cliente nuevo`}
                                   checked={Boolean(order.customer.isNew)}
                                   onChange={() => void toggleNew(order)}
                                   type="checkbox"
@@ -2783,7 +2753,7 @@ export function OrderIntakePage() {
                                     {order.paymentParts.map((part) => (
                                       <label className="paid-check" key={part.position}>
                                         <input
-                                          aria-label={`Marcar ${part.method} de ${maskSurnames ? maskSurname(order.customer.displayName) : order.customer.displayName} como cobrado`}
+                                          aria-label={`Marcar ${part.method} de ${order.customer.displayName} como cobrado`}
                                           checked={Boolean(part.paidAt)}
                                           onChange={() =>
                                             setPayingPart({ order, part: part.position })
@@ -2800,7 +2770,7 @@ export function OrderIntakePage() {
                                 ) : (
                                   <label className="paid-check">
                                     <input
-                                      aria-label={`Marcar ${maskSurnames ? maskSurname(order.customer.displayName) : order.customer.displayName} como cobrado`}
+                                      aria-label={`Marcar ${order.customer.displayName} como cobrado`}
                                       checked={Boolean(order.paidAt)}
                                       onChange={() => setPaying(order)}
                                       type="checkbox"
@@ -2855,7 +2825,7 @@ export function OrderIntakePage() {
               ? {
                   selection: {
                     label: (order: OrderSummary) =>
-                      `Tildar el pedido de ${maskSurnames ? maskSurname(order.customer.displayName) : order.customer.displayName}`,
+                      `Tildar el pedido de ${order.customer.displayName}`,
                     onToggle: (keys: readonly string[], on: boolean) =>
                       setPicked((current) => {
                         const next = new Set(current);
@@ -3032,7 +3002,7 @@ export function OrderIntakePage() {
           onCancel={() => setCancelling(null)}
           orderId={cancelling.id}
           onConfirm={(input) => cancelOrder(cancelling, input)}
-          orderNumber={`el pedido de ${maskSurnames ? maskSurname(cancelling.customer.displayName) : cancelling.customer.displayName}`}
+          orderNumber={`el pedido de ${cancelling.customer.displayName}`}
         />
       ) : null}
 

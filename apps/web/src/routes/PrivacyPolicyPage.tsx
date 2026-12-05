@@ -153,7 +153,7 @@ const SECTIONS: readonly LegalSection[] = [
   {
     body: [
       'El sitio usa una cookie propia para mantener la sesión iniciada. Es estrictamente necesaria: sin ella no se puede usar el panel ni la cuenta del cliente. No es una cookie publicitaria, no se comparte con terceros y no sirve para seguirte por otros sitios.',
-      'Además, el navegador guarda localmente algunas preferencias de lectura —qué columnas se ven en una tabla, si se ocultan los apellidos, la ciudad seleccionada, un borrador de formulario a medio completar—. Esa información no sale de tu dispositivo y podés borrarla vaciando los datos del sitio en tu navegador.',
+      'Además, el navegador guarda localmente algunas preferencias de lectura —qué columnas se ven en una tabla, la ciudad seleccionada, un borrador de formulario a medio completar—. Esa información no sale de tu dispositivo y podés borrarla vaciando los datos del sitio en tu navegador.',
       'No se utilizan cookies de publicidad ni de seguimiento de terceros.',
     ],
     id: 'cookies',

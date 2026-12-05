@@ -4205,6 +4205,16 @@ a.dashboard-clock:hover {
   border-top: 2px solid var(--db-border);
   font-weight: 700;
 }
+/* Agrupado por ciudad (2026-12-05): la ciudad con su subtotal, y abajo sus períodos o días. */
+.stats-accounting-group td {
+  border-top: 2px solid var(--db-border);
+  background: color-mix(in srgb, var(--db-accent) 8%, transparent);
+  font-weight: 700;
+}
+.stats-accounting-by-site {
+  align-self: center;
+  white-space: nowrap;
+}
 
 /* Draft restore notice. Deliberately quiet — it reports something that already happened, it isn't
    an error and shouldn't read like one. */
@@ -14552,4 +14562,37 @@ body:has(.modal-backdrop) .assistant-launcher.is-operator.is-saying {
   .helpbot-setting {
     display: none;
   }
+}
+
+/*
+ * Fotos de perfil que no son cuadradas (2026-12-05). Una foto vertical rompía todos los lugares
+ * donde sale: el contenedor es una grilla de fila automática, el `height: 100%` de la imagen no
+ * tiene contra qué resolverse y la foto tomaba su alto natural. Ahora la imagen se apoya en el
+ * contenedor (que manda en el tamaño) y se recorta al centro, sea cual sea la proporción.
+ */
+.profile-avatar,
+.dashboard-topbar-avatar,
+.chat-avatar {
+  position: relative;
+}
+.profile-avatar,
+.dashboard-topbar-avatar {
+  overflow: hidden;
+}
+.profile-avatar > img,
+.dashboard-topbar-avatar > img,
+.chat-avatar > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border-radius: inherit;
+  object-fit: cover;
+  object-position: center 30%;
+}
+.dashboard-sidebar-user > img {
+  aspect-ratio: 1;
+  object-position: center 30%;
 }

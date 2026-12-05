@@ -9,8 +9,10 @@
  * que alguien editó desde la pantalla de Ayuda vuelve al texto de fábrica, que es lo que se quiere
  * cuando lo que cambió es la app.
  */
+import { inArray } from 'drizzle-orm';
+
 import { createDatabase } from './index.js';
-import { DEFAULT_HELP_ARTICLES } from './help-articles.js';
+import { DEFAULT_HELP_ARTICLES, RETIRED_HELP_ARTICLE_KEYS } from './help-articles.js';
 import { helpArticles } from './schema/index.js';
 import { requireDatabaseUrl } from './require-database-url.js';
 
@@ -35,6 +37,13 @@ try {
         },
         target: helpArticles.key,
       });
+  }
+  // Lo que explicaba algo que ya no está se apaga, para que la Ayuda no mande a buscarlo.
+  if (RETIRED_HELP_ARTICLE_KEYS.length) {
+    await db
+      .update(helpArticles)
+      .set({ active: false, updatedAt: new Date() })
+      .where(inArray(helpArticles.key, [...RETIRED_HELP_ARTICLE_KEYS]));
   }
   console.log(`Artículos de ayuda escritos: ${String(DEFAULT_HELP_ARTICLES.length)}`);
 } finally {

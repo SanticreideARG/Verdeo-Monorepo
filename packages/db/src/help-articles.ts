@@ -88,14 +88,7 @@ export const DEFAULT_HELP_ARTICLES: (typeof helpArticles.$inferInsert)[] = [
     requiredPermission: 'orders.read',
     title: 'El informe del período (columnas largas)',
   },
-  {
-    body: 'En "Pedidos", dentro del botón "Columnas", está "Mostrar apellidos". Si lo desactivás, los apellidos se ven tapados en la tabla y en el Excel que exportes.\n\nSirve para compartir la planilla con alguien de afuera, o proyectarla, sin exponer datos de los clientes.',
-    category: 'Pedidos / Ver y exportar',
-    key: 'pedidos-apellidos',
-    ordinal: 1,
-    requiredPermission: 'orders.read',
-    title: 'Tapar los apellidos',
-  },
+
   {
     body: 'Desde el detalle de un pedido se puede modificar todo, incluidos los ítems, tanto en borrador como confirmado. El motivo del cambio es opcional: si lo escribís, queda en el historial del pedido.\n\nA la derecha (abajo, en el teléfono) está el mapa con el domicilio de entrega, para chequear que la dirección esté bien antes de armar la ruta.\n\nEl campo de indicaciones para cocina sólo aparece si la ciudad las pide: ver [[ajustes-indicaciones]].\n\nDesde la lista también se llega directo: en el menú ⋯ de cada pedido, "Editar" abre la ficha ya en edición.',
     category: 'Pedidos / Editar y cancelar',
@@ -367,7 +360,7 @@ export const DEFAULT_HELP_ARTICLES: (typeof helpArticles.$inferInsert)[] = [
     title: 'El Panel de control: dónde está cada ajuste',
   },
   {
-    body: '"Estadísticas" resume pedidos y ventas por período, ciudad y menú. Los cancelados y los pedidos de stock no suman en ningún lado. Los menús se agrupan por nombre sin importar mayúsculas: "Menú Keto" y "MENÚ KETO" cuentan como el mismo.\n\nArriba están los indicadores. Con "Desde" y "Hasta" cargados, cada uno se compara solo con el mismo largo de tiempo justo antes.\n\nEl carrusel pasa los gráficos solo: ingresos por día, ventas por período, cobrado y por cobrar, clientes nuevos y recurrentes, y la mezcla de menús. Se frena con el mouse encima o con el botón de pausa, y se maneja con las flechas.\n\n"Lo que pasó" muestra lo que conviene mirar del período en curso: récords, un menú que pasó la mitad o que cayó, lo que falta cobrar cerca del cierre, clientes de siempre que no pidieron, hitos y cancelados ya cocinados que no pasaron al stock.\n\nAbajo, el análisis contable: una fila por período y ciudad con bruto, descuentos, neto vendido, cobrado, por cobrar y cancelados (que no suman). Da lo mismo que el informe del período. Tocá una fila para ver el detalle por medio de pago, y "Descargar Excel" para bajarlo.\n\n[Ir a Estadísticas](/app/estadisticas)',
+    body: '"Estadísticas" resume pedidos y ventas por período, ciudad y menú. Los cancelados y los pedidos de stock no suman en ningún lado. Los menús se agrupan por nombre sin importar mayúsculas: "Menú Keto" y "MENÚ KETO" cuentan como el mismo.\n\nArriba están los indicadores. Con "Desde" y "Hasta" cargados, cada uno se compara solo con el mismo largo de tiempo justo antes.\n\nEl carrusel pasa los gráficos solo: ingresos por día, ventas por período, cobrado y por cobrar, clientes nuevos y recurrentes, y la mezcla de menús. Se frena con el mouse encima o con el botón de pausa, y se maneja con las flechas.\n\n"Lo que pasó" muestra lo que conviene mirar del período en curso: récords, un menú que pasó la mitad o que cayó, lo que falta cobrar cerca del cierre, clientes de siempre que no pidieron, hitos y cancelados ya cocinados que no pasaron al stock.\n\nAbajo, el análisis contable: una fila por período y ciudad con bruto, descuentos, neto vendido, cobrado, por cobrar y cancelados (que no suman). Con todas las ciudades elegidas, "Agrupar por ciudad" junta los períodos de cada ciudad bajo su subtotal. Da lo mismo que el informe del período. Tocá una fila para ver el detalle por medio de pago, y "Descargar Excel" para bajarlo.\n\n[Ir a Estadísticas](/app/estadisticas)',
     category: 'Administración',
     key: 'admin-estadisticas',
     ordinal: 2,
@@ -440,3 +433,11 @@ export const DEFAULT_HELP_ARTICLES: (typeof helpArticles.$inferInsert)[] = [
     title: 'Paso 6 — Marcar lo cobrado',
   },
 ];
+
+/**
+ * Artículos que ya no corresponden porque se sacó lo que explicaban. `db:seed-help` los desactiva
+ * (no los borra: si vuelve la función, vuelve el artículo).
+ *
+ * - pedidos-apellidos (2026-12-05): se sacó "Ocultar apellidos" de las columnas de Pedidos.
+ */
+export const RETIRED_HELP_ARTICLE_KEYS: readonly string[] = ['pedidos-apellidos'];

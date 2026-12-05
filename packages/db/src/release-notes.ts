@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-05-fotos-y-contable',
+    body: `Las fotos de perfil verticales ya no se estiran: se recortan al centro en el perfil, la barra de arriba y el chat. En Pedidos se sacó "Ocultar apellidos" de las columnas. En Estadísticas, con todas las ciudades elegidas, el análisis contable se puede agrupar por ciudad, con el subtotal de cada una.`,
+  },
+  {
     key: '2026-12-05-temas-hoja-lima',
     body: `Dos temas nuevos en Apariencia, con los colores del logo: "Hoja" (claro: crema, verde hoja y un toque mostaza) y "Lima" (oscuro: negro, azul noche y amarillo lima). Verano vino para quedarse: ya no es tema de temporada, es uno más para elegir todo el año. En Por cobrar se ve la ciudad de cada cliente y de qué período es la deuda, y al abrirlo cada pedido trae número, estado, viandas, dirección, zona, franja, nota y cuándo se cargó.`,
   },

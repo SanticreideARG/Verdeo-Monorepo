@@ -18,27 +18,3 @@ export function maskSurname(displayName: string): string {
   const [first, ...rest] = parts;
   return [first, ...rest.map((part) => `${[...part][0] ?? ''}.`)].join(' ');
 }
-
-const STORAGE_KEY = 'verdeo-mask-surnames';
-
-/**
- * Que tapar apellidos siga activado la próxima vez.
- *
- * Es una preferencia de lectura, no un permiso: quien decide mostrar la pantalla en una reunión no
- * quiere volver a tildarlo cada vez que entra.
- */
-export function readMaskSurnames(): boolean {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function writeMaskSurnames(masked: boolean): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, masked ? '1' : '0');
-  } catch {
-    // Sin almacenamiento (ventana privada) vale para esta sesión y ya.
-  }
-}
