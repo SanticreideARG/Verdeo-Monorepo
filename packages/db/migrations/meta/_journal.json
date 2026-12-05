@@ -624,6 +624,13 @@
       "when": 1795835492458,
       "tag": "0088_tags_y_stock_con_nombre",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796490622335,
+      "tag": "0089_no_cobrados",
+      "breakpoints": true
     }
   ]
 }

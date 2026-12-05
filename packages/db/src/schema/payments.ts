@@ -11,7 +11,8 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { users } from './auth.js';
-import { orders } from './operations.js';
+import { operatingSites } from './geography.js';
+import { orders, salesCycles } from './operations.js';
 import { deliveryRoutes } from './delivery.js';
 
 const timestamps = {
@@ -162,5 +163,96 @@ export const transferReconciliations = pgTable(
     uniqueIndex('transfer_reconciliations_operation_code_unique').on(table.operationCode),
     check('transfer_reconciliations_amount_check', sql`${table.amountMinor} > 0`),
     check('transfer_reconciliations_code_check', sql`${table.operationCode} ~ '^[0-9]{6,32}$'`),
+  ],
+);
+
+/*
+ * No cobrados (NO_COBRADOS_PLAN.md, 2026-12-05).
+ *
+ * Los motivos para dar de baja una deuda. Se agregan, renombran y desactivan desde el Panel de
+ * control; no se borran, porque las bajas viejas guardan su nombre.
+ */
+export const receivableWriteoffReasons = pgTable(
+  'receivable_writeoff_reasons',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    label: text('label').notNull(),
+    active: boolean('active').default(true).notNull(),
+    sortOrder: integer('sort_order').default(0).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('receivable_writeoff_reasons_label_unique').on(table.label),
+    check(
+      'receivable_writeoff_reasons_label_check',
+      sql`length(trim(${table.label})) between 1 and 60`,
+    ),
+  ],
+);
+
+/*
+ * Una deuda dada de baja: el pedido deja de figurar como no cobrado, sin tocar el pedido.
+ *
+ * No cambia `paid_at`, ni el total, ni el medio de pago: las ventas, lo cobrado, la caja del
+ * reparto y los informes quedan igual. Volverla a Por cobrar es borrar la fila; las dos cosas
+ * quedan en la auditoría. El motivo se guarda como texto: renombrar el motivo no reescribe la baja.
+ */
+export const receivableWriteoffs = pgTable(
+  'receivable_writeoffs',
+  {
+    orderId: uuid('order_id')
+      .primaryKey()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    reasonId: uuid('reason_id').references(() => receivableWriteoffReasons.id, {
+      onDelete: 'set null',
+    }),
+    reason: text('reason').notNull(),
+    note: text('note'),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check('receivable_writeoffs_reason_check', sql`length(trim(${table.reason})) between 1 and 60`),
+    check(
+      'receivable_writeoffs_note_check',
+      sql`${table.note} is null or length(${table.note}) <= 500`,
+    ),
+  ],
+);
+
+/*
+ * Los parámetros de los cobros de cada ciudad (Panel de control → Cobros). Sin fila, los de
+ * siempre: deuda desde el primer período, al cerrar el período, aviso 2 días antes sin efectivo.
+ */
+export const siteReceivableSettings = pgTable(
+  'site_receivable_settings',
+  {
+    operatingSiteId: uuid('operating_site_id')
+      .primaryKey()
+      .references(() => operatingSites.id, { onDelete: 'cascade' }),
+    // Lo de los períodos que abren antes que éste no cuenta como deuda (los de prueba, por ejemplo).
+    countFromCycleId: uuid('count_from_cycle_id').references(() => salesCycles.id, {
+      onDelete: 'set null',
+    }),
+    // Null: al cerrar el período. Un número: esos días después de la entrega.
+    debtAfterDays: integer('debt_after_days'),
+    alertDaysBeforeClose: integer('alert_days_before_close').default(2).notNull(),
+    alertIncludesCash: boolean('alert_includes_cash').default(false).notNull(),
+    oldDebtWeeks: integer('old_debt_weeks').default(6).notNull(),
+    // Null: el texto de siempre. Con {nombre}, {detalle} y {total}.
+    reminderTemplate: text('reminder_template'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check(
+      'site_receivable_settings_numbers_check',
+      sql`(${table.debtAfterDays} is null or ${table.debtAfterDays} between 0 and 120) and ${table.alertDaysBeforeClose} between 0 and 14 and ${table.oldDebtWeeks} between 1 and 104`,
+    ),
+    check(
+      'site_receivable_settings_template_check',
+      sql`${table.reminderTemplate} is null or length(${table.reminderTemplate}) <= 1000`,
+    ),
   ],
 );

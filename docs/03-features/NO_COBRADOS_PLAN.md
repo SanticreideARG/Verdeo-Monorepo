@@ -77,7 +77,7 @@ Tabla nueva `receivable_writeoffs`: `order_id` (único), `reason` (de la lista d
 - **Se puede deshacer** ("Volver a Por cobrar"): se borra la fila. Alta y baja quedan en la auditoría,
   con quién y por qué (`receivable.written_off`, `receivable.restored`).
 - Si después el cliente paga, se tilda cobrado como siempre; la baja queda como historia.
-- Permiso: `payments.write_off` (nuevo; lo trae el superadmin). Ver y cobrar, como hoy.
+- Permiso: el de cobrar (`orders.edit`). Ver, como hoy (`payments.read`).
 
 Formas de darla de baja:
 
@@ -129,7 +129,7 @@ Guarda en `site_receivable_settings` (una fila por ciudad, como `site_delivery_s
 ## 5. Fases
 
 1. **Migración** (commit propio): `receivable_writeoffs`, `receivable_writeoff_reasons` (con los cinco
-   motivos), `site_receivable_settings`, el permiso `payments.write_off` para el superadmin.
+   motivos) y `site_receivable_settings`.
 2. **Una definición** (3.1, 3.4) usada en todas partes, con tests de cada caso: prueba antes del
    corte, borrador, Stock, cancelado, pago dividido, dado de baja.
 3. **Dar de baja** (3.2): API por pedido, cliente, período y "hasta un período"; con vista previa
@@ -142,12 +142,12 @@ Los pedidos de prueba que hoy figuran se resuelven después de la fase 3: con "D
 cobrado hasta [último período de prueba]", motivo "Período de prueba". O, sin esperar a las bajas,
 con la fecha de corte de la fase 5.
 
-## 6. A decidir
+## 6. Decidido (2026-12-05)
 
-- **La baja, ¿para todos?** Propuesta: sí, es un dato del pedido (a diferencia de "No volver a
-  mostrar" de los repetidos, que es por persona).
-- **Fecha de corte y baja: ¿las dos?** Propuesta: sí. La fecha de corte es de un clic y no deja
-  rastro por pedido; la baja es precisa y auditada. Si se prefiere una sola, la baja.
-- **¿Quién da de baja?** Propuesta: permiso nuevo, sólo superadmin. Cobrar sigue igual.
-- **Los borradores de períodos cerrados**: propuesta, dejan de ser deuda. ¿Hay algún caso en que un
-  borrador viejo sí se entregó y se debe?
+- **La baja vale para todos**: es un dato del pedido, no una preferencia de cada persona (a
+  diferencia de "No volver a mostrar" de los repetidos).
+- **Las dos herramientas**: la fecha de corte en el Panel de control y la baja por pedido, cliente o
+  período.
+- **Da de baja quien puede cobrar** (`orders.edit`): sin permiso nuevo. Configurar Cobros, quien
+  entra al Panel de control.
+- **Los borradores no son deuda.** Si uno era real, se confirma y vuelve a contar.
