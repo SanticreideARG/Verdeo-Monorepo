@@ -8074,6 +8074,9 @@ export class PostgresOperationsService {
   }) {
     const rows = await this.database
       .select({
+        addressLine1: orders.deliveryAddressSnapshot,
+        addressLine2: orders.deliveryAddressLine2,
+        createdAt: orders.createdAt,
         currency: orders.currency,
         customerDisplayName: customers.displayName,
         customerId: customers.id,
@@ -8081,16 +8084,24 @@ export class PostgresOperationsService {
         cycleCloseAt: salesCycles.closeAt,
         cycleId: orders.salesCycleId,
         deliveryDate: orders.deliveryDate,
+        deliveryTimeSlot: orders.deliveryTimeSlot,
         id: orders.id,
+        notes: orders.notes,
         orderTotalMinor: orders.totalMinor,
         paymentExpectation: orders.paymentExpectation,
         publicNumber: orders.publicNumber,
+        siteName: operatingSites.displayName,
+        source: orders.source,
         status: orders.status,
+        zoneName: geographicZones.displayName,
         totalMinor: sql<number>`${owedMinorSql()}::int`,
       })
       .from(orders)
       .innerJoin(salesCycles, eq(salesCycles.id, orders.salesCycleId))
       .innerJoin(customers, eq(customers.id, orders.customerId))
+      // De qué ciudad y zona es (2026-12-05): con "Todas las ciudades" no había cómo saberlo.
+      .innerJoin(operatingSites, eq(operatingSites.id, orders.operatingSiteId))
+      .leftJoin(geographicZones, eq(geographicZones.id, orders.geographicZoneId))
       .where(
         and(
           /*
@@ -8144,19 +8155,29 @@ export class PostgresOperationsService {
       contactRows.find((row) => row.customerId === customerId && row.type === type)?.value ?? null;
 
     type ReceivableOrder = {
+      addressLine1: string;
+      addressLine2: string | null;
+      createdAt: Date;
       currency: string;
       cycleAlias: string;
       cycleCloseAt: Date;
       cycleId: string;
       deliveryDate: string;
+      deliveryTimeSlot: string | null;
       id: string;
       items: string;
+      notes: string | null;
       /** El total del pedido; `totalMinor` es lo que falta (un pago dividido puede estar a medias). */
       orderTotalMinor: number;
       paymentExpectation: string;
       publicNumber: string;
+      siteName: string;
+      source: string;
       status: string;
       totalMinor: number;
+      /** Cuántas viandas lleva. */
+      units: number;
+      zoneName: string | null;
     };
     const byCustomer = new Map<
       string,
@@ -8182,22 +8203,31 @@ export class PostgresOperationsService {
         orders: [] as ReceivableOrder[],
         totalMinor: 0,
       };
+      const orderItemsOf = items.filter((item) => item.orderId === row.id);
       entry.orders.push({
+        addressLine1: row.addressLine1,
+        addressLine2: row.addressLine2,
+        createdAt: row.createdAt,
         currency: row.currency,
         cycleAlias: row.cycleAlias,
         cycleCloseAt: row.cycleCloseAt,
         cycleId: row.cycleId,
         deliveryDate: row.deliveryDate,
+        deliveryTimeSlot: row.deliveryTimeSlot,
         id: row.id,
-        items: items
-          .filter((item) => item.orderId === row.id)
+        items: orderItemsOf
           .map((item) => `${item.productName} ${item.variantName} × ${String(item.quantityUnits)}`)
           .join(', '),
+        notes: row.notes,
         orderTotalMinor: row.orderTotalMinor,
         paymentExpectation: row.paymentExpectation,
         publicNumber: row.publicNumber,
+        siteName: row.siteName,
+        source: row.source,
         status: row.status,
         totalMinor: Number(row.totalMinor),
+        units: orderItemsOf.reduce((sum, item) => sum + item.quantityUnits, 0),
+        zoneName: row.zoneName,
       });
       entry.totalMinor += Number(row.totalMinor);
       byCustomer.set(row.customerId, entry);

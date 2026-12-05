@@ -21,7 +21,12 @@ export const HALLOWEEN: Season = {
   start: '10-24',
 };
 
-/** Celeste arriba, blanco abajo, íconos verdes y brillos naranjas. Cruza el año. */
+/**
+ * Celeste arriba, blanco abajo, íconos verdes y brillos naranjas. Cruza el año.
+ *
+ * Ya no se pone sola (2026-12-05: "Verano vino para quedarse"): quedó como el tema Verano, que
+ * cada uno elige en Apariencia. Se deja la temporada definida por si vuelve a usarse.
+ */
 export const VERANO: Season = {
   end: '02-28',
   key: 'verano',
@@ -29,7 +34,7 @@ export const VERANO: Season = {
   start: '11-01',
 };
 
-export const SEASONS: readonly Season[] = [HALLOWEEN, VERANO];
+export const SEASONS: readonly Season[] = [HALLOWEEN];
 
 /** El día de hoy en Argentina, que es donde opera el sistema: "2026-10-27". */
 function argentinaDay(now: Date): string {

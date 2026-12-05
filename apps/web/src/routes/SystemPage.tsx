@@ -384,6 +384,19 @@ export function SystemPage() {
             )}
           </>
         ) : null}
+
+        {/*
+         * El sprint en curso (2026-12-05). Estaba arriba del tablero, a la vista de todo el equipo,
+         * y habla del estado del software, no del negocio: acá lo ve quien mantiene el sistema.
+         */}
+        <h2 className="system-section">Sprint actual</h2>
+        <div className="dashboard-sprint-card system-sprint-card">
+          <span>Sprint actual · Versión 1.0</span>
+          <strong>Estabilización y seguridad</strong>
+          <p>
+            La 1.0 ya corre. Ahora: cambios sin cortes, respaldos probados y el sistema más seguro.
+          </p>
+        </div>
       </section>
     </DashboardShell>
   );

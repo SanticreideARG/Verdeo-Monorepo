@@ -18,15 +18,19 @@ describe('activeSeason', () => {
     expect(activeSeason(new Date('2026-10-24T01:00:00Z'))).toBeNull();
   });
 
-  it('a las 00:00 del 1 de noviembre arranca Verano, y sigue hasta el 28 de febrero', () => {
-    expect(activeSeason(new Date('2026-11-01T00:00:00-03:00'))).toBe(VERANO);
+  it('Verano ya no es temporada: es un tema más (2026-12-05)', () => {
+    expect(activeSeason(new Date('2026-11-01T00:00:00-03:00'))).toBeNull();
+    expect(activeSeason(new Date('2026-12-31T12:00:00-03:00'))).toBeNull();
     // Las 22 del 31 en Argentina ya son el 1 en UTC: sigue Halloween.
     expect(activeSeason(new Date('2026-11-01T01:00:00Z'))).toBe(HALLOWEEN);
-    expect(activeSeason(new Date('2026-12-31T12:00:00-03:00'))).toBe(VERANO);
-    expect(activeSeason(new Date('2027-01-15T12:00:00-03:00'))).toBe(VERANO);
-    expect(activeSeason(new Date('2027-02-28T23:30:00-03:00'))).toBe(VERANO);
-    expect(activeSeason(new Date('2027-03-01T00:30:00-03:00'))).toBeNull();
-    expect(activeSeason(new Date('2027-07-10T12:00:00-03:00'))).toBeNull();
+  });
+
+  it('una temporada que cruza el año corre hasta su último día', () => {
+    const verano = [VERANO];
+    expect(activeSeason(new Date('2026-11-01T00:00:00-03:00'), verano)).toBe(VERANO);
+    expect(activeSeason(new Date('2027-01-15T12:00:00-03:00'), verano)).toBe(VERANO);
+    expect(activeSeason(new Date('2027-02-28T23:30:00-03:00'), verano)).toBe(VERANO);
+    expect(activeSeason(new Date('2027-03-01T00:30:00-03:00'), verano)).toBeNull();
   });
 
   it('dice hasta cuándo corre', () => {

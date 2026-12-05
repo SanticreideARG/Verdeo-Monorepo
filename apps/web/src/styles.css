@@ -802,6 +802,59 @@ a {
     radial-gradient(ellipse 48% 38% at 94% 96%, rgb(29 139 134 / 10%), transparent 58%);
 }
 
+/*
+ * Hoja (2026-12-05) — claro, sacado del logo: fondo crema como las letras de "VERDEO", verde hoja
+ * de acento, amarillo mostaza para lo dorado y un celeste pálido en la viñeta. Letras casi negras
+ * con un dejo verde. El verde (#1f7a2c) da 5.6:1 sobre blanco: sirve también para texto.
+ */
+.dashboard-shell[data-theme='hoja'] {
+  --db-bg: #f7f6ee;
+  --db-bg-2: #eef0e2;
+  --db-surface: rgb(255 255 252 / 92%);
+  --db-surface-solid: #fffffc;
+  --db-sidebar: linear-gradient(180deg, rgb(236 245 226 / 98%), rgb(250 249 241 / 97%));
+  --db-topbar: rgb(250 249 241 / 88%);
+  --db-text: #10201a;
+  --db-text-soft: rgb(16 32 26 / 78%);
+  --db-muted: rgb(16 32 26 / 72%);
+  --db-muted-2: rgb(16 32 26 / 38%);
+  --db-border: rgb(31 122 44 / 22%);
+  --db-border-soft: rgb(16 32 26 / 9%);
+  --db-accent: #1f7a2c;
+  --db-accent-strong: #165f21;
+  --db-gold: #8a6400;
+  --db-vignette:
+    radial-gradient(ellipse 70% 48% at 15% 0%, rgb(126 200 80 / 18%), transparent 60%),
+    radial-gradient(ellipse 48% 38% at 94% 96%, rgb(150 200 235 / 20%), transparent 58%),
+    radial-gradient(ellipse 30% 24% at 92% 4%, rgb(240 196 40 / 14%), transparent 60%);
+}
+
+/*
+ * Lima (2026-12-05) — oscuro: negro de fondo, azul noche en las superficies y amarillo lima de
+ * acento. El lima (#c8f031) da más de 14:1 sobre el negro, y sobre el lima la letra es el negro del
+ * fondo (`--db-bg`), así que los botones llenos se leen igual de bien.
+ */
+.dashboard-shell[data-theme='lima'] {
+  --db-bg: #05070c;
+  --db-bg-2: #0a1124;
+  --db-surface: rgb(12 22 46 / 86%);
+  --db-surface-solid: #0c162e;
+  --db-sidebar: linear-gradient(180deg, rgb(4 6 10 / 98%), rgb(11 20 44 / 96%));
+  --db-topbar: rgb(5 8 14 / 88%);
+  --db-text: #f3f6ea;
+  --db-text-soft: rgb(243 246 234 / 78%);
+  --db-muted: rgb(243 246 234 / 70%);
+  --db-muted-2: rgb(243 246 234 / 32%);
+  --db-border: rgb(200 240 49 / 22%);
+  --db-border-soft: rgb(255 255 255 / 8%);
+  --db-accent: #c8f031;
+  --db-accent-strong: #a9d11a;
+  --db-gold: #f2e14a;
+  --db-vignette:
+    radial-gradient(ellipse 70% 48% at 15% 0%, rgb(200 240 49 / 12%), transparent 60%),
+    radial-gradient(ellipse 48% 38% at 94% 96%, rgb(37 70 160 / 22%), transparent 58%);
+}
+
 .dashboard-shell::before {
   content: '';
   position: fixed;
@@ -1614,9 +1667,10 @@ a {
   font-size: 0.92rem;
 }
 
+/* Una sola columna desde que la tarjeta de sprint se mudó a Estado del sistema (2026-12-05). */
 .dashboard-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.7fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   gap: 1.1rem;
 }
@@ -1652,6 +1706,10 @@ a {
     var(--db-surface)
   );
   box-shadow: 0 18px 48px rgb(0 0 0 / 13%);
+}
+.system-sprint-card {
+  max-width: 30rem;
+  margin-top: 0.75rem;
 }
 .dashboard-sprint-card::after {
   content: '';
@@ -11870,6 +11928,21 @@ label.field:has(> input[type='radio']) {
   display: grid;
   min-width: 0;
 }
+/* La ciudad del cliente, al lado del nombre (2026-12-05). */
+.receivables-site {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--db-border, var(--border-hairline));
+  border-radius: 999px;
+  color: var(--db-accent, var(--color-forest));
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.receivables-order {
+  gap: 0.15rem;
+}
 .receivables-amount {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -12516,8 +12589,8 @@ label.field:has(> input[type='radio']) {
 
 /*
  * Verano (TEMAS_TEMPORADA_PLAN.md): claro, celeste arriba y blanco abajo, letras negras, íconos y
- * acento verde intenso, y brillos naranjas al pasar el mouse o con el foco. Se pone solo del 1 de
- * noviembre al 28 de febrero, y queda además como tema "Verano" para todo el año.
+ * acento verde intenso, y brillos naranjas al pasar el mouse o con el foco. Fue tema de temporada
+ * (del 1 de noviembre al 28 de febrero); desde el 2026-12-05 es un tema más, para todo el año.
  *
  * El naranja (#f97316) da 2.8:1 sobre blanco: no sirve para texto, sólo para brillos y bordes.
  * `--db-bg` queda liso (blanco) porque también se usa como color de letra sobre el acento; el

@@ -10,7 +10,6 @@ import {
   FONT_OPTIONS,
   SCALE_OPTIONS,
   type SeasonControl,
-  type ThemeOption,
 } from './AppearanceMenu.js';
 import { HalloweenDecor } from './HalloweenDecor.js';
 import {
@@ -19,6 +18,7 @@ import {
   seasonUntilLabel,
   setSeasonTurnedOff,
 } from '../lib/seasonalTheme.js';
+import { THEMES } from '../lib/themes.js';
 import { ChatDock } from './ChatDock.js';
 import { HoverTip } from './HoverTip.js';
 import { OperatorAssistant } from './OperatorAssistant.js';
@@ -220,20 +220,7 @@ const navigationClusters: Array<{ items: NavigationItem[]; label: string }> = [
   },
 ];
 
-const themes: readonly ThemeOption[] = [
-  { color: '#b7d96d', label: 'Natural', tone: 'claro', value: 'natural' },
-  { color: '#3b82f6', label: 'Cielo', tone: 'claro', value: 'cielo' },
-  { color: '#b47834', label: 'Arena', tone: 'claro', value: 'arena' },
-  { color: '#111111', label: 'Papel', tone: 'claro', value: 'papel' },
-  // Los colores de las temporadas, para quien los quiera todo el año (sin adornos).
-  { color: '#7cc8ef', label: 'Verano', tone: 'claro', value: 'verano' },
-  { color: '#3a7d44', label: 'Bosque', tone: 'oscuro', value: 'bosque' },
-  { color: '#a855f7', label: 'Aurora', tone: 'oscuro', value: 'aurora' },
-  { color: '#6b7280', label: 'Carbón', tone: 'oscuro', value: 'carbon' },
-  { color: '#d69e5c', label: 'Cacao', tone: 'oscuro', value: 'cacao' },
-  { color: '#2db2ac', label: 'Marea', tone: 'oscuro', value: 'marea' },
-  { color: '#f97316', label: 'Calabaza', tone: 'oscuro', value: 'calabaza' },
-];
+const themes = THEMES;
 
 const FONT_KEYS = new Set(FONT_OPTIONS.map((item) => item.value as string));
 const SCALE_KEYS = new Set(SCALE_OPTIONS.map((item) => item.value as string));

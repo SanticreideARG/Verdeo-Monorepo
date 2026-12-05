@@ -192,6 +192,14 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Temas Hoja y Lima, Verano para todo el año, sprint en Estado del sistema y Por cobrar con ciudad (2026-12-05)
+
+- [x] Verano deja de ser temporada ("Verano vino para quedarse"): sale de `SEASONS` y queda como tema elegible todo el año. Ya no aparece la casilla "Tema de Verano (hasta el 28 de febrero)"; quien lo tenía puesto por la temporada vuelve a su tema y puede elegir Verano en Apariencia. Halloween sigue igual.
+- [x] Dos temas nuevos, con los colores del logo. **Hoja** (claro): fondo crema como las letras de VERDEO, verde hoja de acento (#1f7a2c, 5.6:1 sobre blanco), mostaza y celeste pálido en la viñeta. **Lima** (oscuro): negro, superficies azul noche y acento amarillo lima (#c8f031, más de 14:1 sobre el negro; la letra sobre el lima es el negro del fondo).
+- [x] Un solo catálogo de temas (`apps/web/src/lib/themes.ts`) para el menú de Apariencia y el Panel de control: el de la página de Apariencia estaba repetido y le faltaban Verano y Calabaza.
+- [x] La tarjeta "Sprint actual" sale del tablero (la veía todo el equipo) y pasa al final de Estado del sistema. El inicio queda en una columna.
+- [x] Por cobrar: la ciudad de cada cliente al lado del nombre y los períodos de la deuda en la fila. Cada pedido trae además número, estado, viandas, total, zona, dirección, franja, nota, cuándo y por dónde se cargó (`listReceivables` suma `siteName`, `zoneName`, `addressLine1/2`, `deliveryTimeSlot`, `notes`, `source`, `createdAt`, `units`).
+
 ## Consejos al pasar el mouse, y la barra de guardar en el teléfono (2026-12-05)
 
 - [x] Consejos al pasar el mouse (sólo escritorio): un elemento con `data-tip` muestra, a los 350 ms, un globo chico al lado del búho; se va a los 120 ms de salir. `HoverTip` en `DashboardShell`. Se apagan desde la ayuda del búho ("Consejos al pasar el mouse", `verdeo-consejos` en el navegador).

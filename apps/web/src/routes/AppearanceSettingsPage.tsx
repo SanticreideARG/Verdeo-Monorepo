@@ -1,26 +1,10 @@
-import { AppearanceControls, type ThemeOption } from '../components/AppearanceMenu.js';
+import { AppearanceControls } from '../components/AppearanceMenu.js';
 import { DashboardShell } from '../components/DashboardShell.js';
 import { DashboardFailed, DashboardLoading } from '../components/DashboardStatus.js';
 import { SettingsTabs } from '../components/SettingsTabs.js';
 import { useAppearance } from '../lib/appearanceContext.js';
+import { THEMES } from '../lib/themes.js';
 import { useDashboardProfile } from '../lib/useDashboardProfile.js';
-
-/**
- * El catálogo de temas, repetido acá por una razón fea pero cierta: el del shell no está exportado,
- * y exportarlo obligaría a importar el shell desde su propio hijo. Si se agrega un tema hay que
- * tocar los dos lugares — el shell tiene la última palabra sobre cuál se aplica.
- */
-const THEMES: readonly ThemeOption[] = [
-  { color: '#b7d96d', label: 'Natural', tone: 'claro', value: 'natural' },
-  { color: '#3b82f6', label: 'Cielo', tone: 'claro', value: 'cielo' },
-  { color: '#b47834', label: 'Arena', tone: 'claro', value: 'arena' },
-  { color: '#111111', label: 'Papel', tone: 'claro', value: 'papel' },
-  { color: '#3a7d44', label: 'Bosque', tone: 'oscuro', value: 'bosque' },
-  { color: '#a855f7', label: 'Aurora', tone: 'oscuro', value: 'aurora' },
-  { color: '#6b7280', label: 'Carbón', tone: 'oscuro', value: 'carbon' },
-  { color: '#d69e5c', label: 'Cacao', tone: 'oscuro', value: 'cacao' },
-  { color: '#2db2ac', label: 'Marea', tone: 'oscuro', value: 'marea' },
-];
 
 function AppearanceBody() {
   const appearance = useAppearance();

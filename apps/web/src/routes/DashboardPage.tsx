@@ -262,7 +262,8 @@ export function DashboardPage() {
    * Se renderiza aparte en vez de esconderse con CSS porque lo que cambia no es el tamaño sino el
    * contenido. Afuera quedan tres cosas:
    *
-   * - la tarjeta de sprint, que habla del estado del software y no del negocio;
+   * - la tarjeta de sprint, que habla del estado del software y no del negocio (desde el 2026-12-05
+   *   ya no está en el tablero de escritorio tampoco: vive en Estado del sistema);
    * - la grilla de módulos, que en un teléfono era navegación por tercera vez después de la barra
    *   inferior y el cajón;
    * - el tablero de widgets, que dice lo mismo que el bloque de espera pero peor. Los widgets por
@@ -293,18 +294,8 @@ export function DashboardPage() {
           </h1>
           <p>Una lectura clara de la semana y acceso directo a cada motor del negocio.</p>
         </div>
-        <div className="dashboard-sprint-card">
-          <span>Sprint actual · Versión 1.0</span>
-          <strong>Estabilización y seguridad</strong>
-          <p>
-            La 1.0 ya corre. Ahora: cambios sin cortes, respaldos probados y el sistema más seguro.
-          </p>
-          {profile.permissions.includes('audit.read') ? (
-            <Link to="/app/sistema">
-              Ver el estado del sistema <ModuleArrow />
-            </Link>
-          ) : null}
-        </div>
+        {/* La tarjeta de sprint se mudó al final de Estado del sistema (2026-12-05): habla del
+            software, y ahí la ve quien lo mantiene, no todo el equipo. */}
       </section>
 
       {/* Lo que sale hoy: es lo primero que hay que ver al abrir el panel. */}

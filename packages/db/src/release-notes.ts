@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-05-temas-hoja-lima',
+    body: `Dos temas nuevos en Apariencia, con los colores del logo: "Hoja" (claro: crema, verde hoja y un toque mostaza) y "Lima" (oscuro: negro, azul noche y amarillo lima). Verano vino para quedarse: ya no es tema de temporada, es uno más para elegir todo el año. En Por cobrar se ve la ciudad de cada cliente y de qué período es la deuda, y al abrirlo cada pedido trae número, estado, viandas, dirección, zona, franja, nota y cuándo se cargó.`,
+  },
+  {
     key: '2026-12-05-consejos',
     body: `Consejos al pasar el mouse: en la computadora, al dejar el mouse un momento sobre una sección (el menú lateral, "Sale del stock", "Ya cocinado"), aparece al lado del búho una línea que dice de qué se trata. Se apagan desde la ayuda del búho, con "Consejos al pasar el mouse". En el teléfono, la barra de guardar de Nuevo pedido muestra los tres botones enteros: "Guardar como borrador" ya no queda apretado ni tapado por el búho.`,
   },

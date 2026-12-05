@@ -12,25 +12,37 @@ import {
 } from '../components/ReceivableWriteoffDialog.js';
 import { apiRequest } from '../lib/api.js';
 import { formatDay, formatMoment, todayInOperation } from '../lib/dates.js';
-import { errorMessage, formatMoney } from '../lib/operations.js';
+import { errorMessage, formatMoney, orderStatusLabel } from '../lib/operations.js';
+import { sourceLabel } from '../lib/orderColumns.js';
 import { formatArgentinePhone, whatsappHref } from '../lib/phone.js';
 import { showToast } from '../lib/toast.js';
 import { useDashboardProfile } from '../lib/useDashboardProfile.js';
 
 export interface ReceivableOrder {
+  addressLine1: string;
+  addressLine2: string | null;
+  createdAt: string;
   currency: string;
   cycleAlias: string;
   cycleCloseAt: string;
   cycleId: string;
   deliveryDate: string;
+  deliveryTimeSlot: string | null;
   id: string;
   items: string;
+  notes: string | null;
   /** El total del pedido; `totalMinor` es lo que falta cobrar. */
   orderTotalMinor: number;
   paymentExpectation: string;
   publicNumber: string;
+  /** Ciudad y zona del pedido (2026-12-05). */
+  siteName: string;
+  source: string;
   status: string;
   totalMinor: number;
+  /** Cuántas viandas lleva. */
+  units: number;
+  zoneName: string | null;
 }
 
 export interface Receivable {
@@ -73,6 +85,18 @@ type Sort = 'monto' | 'antiguedad';
 type Tab = 'pendiente' | 'baja';
 
 /** "hace 3 semanas": desde cuándo se debe, contado desde la entrega más vieja. */
+/**
+ * De dónde es la deuda, para la fila cerrada (2026-12-05): con "Todas las ciudades" no había
+ * forma de saber de qué ciudad era cada cliente. Ciudades y períodos sin repetir, en orden.
+ */
+export function receivableWhere(receivable: Receivable): { periods: string[]; sites: string[] } {
+  const unique = (values: string[]) => [...new Set(values)];
+  return {
+    periods: unique(receivable.orders.map((order) => order.cycleAlias)),
+    sites: unique(receivable.orders.map((order) => order.siteName)),
+  };
+}
+
 export function debtAge(deliveryDate: string | null, today: string): string {
   if (!deliveryDate) return '';
   const days = daysSince(deliveryDate, today);
@@ -428,6 +452,7 @@ export function ReceivablesPage() {
                 const number = item.customer.whatsapp ?? item.customer.phone;
                 const expanded = open === item.customer.id;
                 const old = isOldDebt(item.oldestDeliveryDate, today, settings.oldDebtWeeks);
+                const where = receivableWhere(item);
                 return (
                   <li
                     className={`operation-card${old ? ' is-old-debt' : ''}`}
@@ -440,12 +465,19 @@ export function ReceivablesPage() {
                       type="button"
                     >
                       <span className="receivables-name">
-                        <strong>{item.customer.displayName}</strong>
+                        <strong>
+                          {item.customer.displayName}
+                          {where.sites.map((site) => (
+                            <span className="receivables-site" key={site}>
+                              {site}
+                            </span>
+                          ))}
+                        </strong>
                         <small>
                           {item.orders.length === 1
                             ? '1 pedido'
                             : `${String(item.orders.length)} pedidos`}{' '}
-                          · {debtAge(item.oldestDeliveryDate, today)}
+                          · {where.periods.join(', ')} · {debtAge(item.oldestDeliveryDate, today)}
                           {old ? ' · deuda vieja' : ''}
                         </small>
                       </span>
@@ -458,16 +490,40 @@ export function ReceivablesPage() {
                         <ul>
                           {item.orders.map((order) => (
                             <li key={order.id}>
-                              <span>
-                                <Link to={`/app/pedidos/${order.id}`}>
-                                  Entrega {formatDay(order.deliveryDate)}
-                                </Link>{' '}
-                                · {order.cycleAlias}
+                              <span className="receivables-order">
+                                <span>
+                                  <Link to={`/app/pedidos/${order.id}`}>
+                                    {order.publicNumber} · Entrega {formatDay(order.deliveryDate)}
+                                  </Link>{' '}
+                                  · {order.cycleAlias} · {orderStatusLabel(order.status)}
+                                </span>
                                 <small>
-                                  {order.items} · {order.paymentExpectation}
+                                  {order.units === 1
+                                    ? '1 vianda'
+                                    : `${String(order.units)} viandas`}
+                                  : {order.items}
+                                </small>
+                                <small>
+                                  {order.paymentExpectation}
                                   {order.orderTotalMinor !== order.totalMinor
                                     ? ` · falta ${formatMoney(order.totalMinor, order.currency)} de ${formatMoney(order.orderTotalMinor, order.currency)}`
-                                    : ''}
+                                    : ` · total ${formatMoney(order.orderTotalMinor, order.currency)}`}
+                                </small>
+                                <small>
+                                  {[
+                                    order.siteName,
+                                    order.zoneName,
+                                    order.addressLine1,
+                                    order.addressLine2,
+                                    order.deliveryTimeSlot,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </small>
+                                {order.notes ? <small>Nota: {order.notes}</small> : null}
+                                <small>
+                                  Cargado {formatMoment(order.createdAt)} ·{' '}
+                                  {sourceLabel(order.source)}
                                 </small>
                               </span>
                               <span className="receivables-order-actions">

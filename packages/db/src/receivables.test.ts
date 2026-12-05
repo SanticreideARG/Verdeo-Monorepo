@@ -122,6 +122,17 @@ describe('no cobrados', () => {
     ]);
   });
 
+  it('cada pedido dice su ciudad, cuántas viandas y dónde se entrega (2026-12-05)', async () => {
+    const { service } = await setup();
+    const { items } = await service.listReceivables({ operatingSiteId: SITE });
+    const first = items[0]?.orders[0];
+    expect(first?.siteName).toEqual(expect.any(String));
+    expect(first?.siteName.length).toBeGreaterThan(0);
+    expect(first?.units).toEqual(expect.any(Number));
+    expect(typeof first?.addressLine1).toBe('string');
+    expect(first?.createdAt).toBeInstanceOf(Date);
+  });
+
   it('la fecha de corte saca los períodos de prueba sin tocar nada', async () => {
     const { client, service } = await setup();
     await service.saveReceivableSettings(

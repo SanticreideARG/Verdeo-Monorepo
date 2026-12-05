@@ -5,6 +5,7 @@ import {
   inPeriod,
   isOldDebt,
   periodSummaries,
+  receivableWhere,
   reminderText,
   type Receivable,
   type ReceivableOrder,
@@ -12,18 +13,27 @@ import {
 
 function order(overrides: Partial<ReceivableOrder> = {}): ReceivableOrder {
   return {
+    addressLine1: 'Belgrano 123, Neuquén',
+    addressLine2: null,
+    createdAt: '2026-10-01T15:00:00.000Z',
     currency: 'ARS',
     cycleAlias: 'Octubre 2',
     cycleCloseAt: '2026-10-05T02:00:00.000Z',
     cycleId: 'cycle-oct-2',
     deliveryDate: '2026-10-07',
+    deliveryTimeSlot: null,
     id: 'o',
     items: 'Keto 400 × 1',
+    notes: null,
     orderTotalMinor: 8_500_000,
     paymentExpectation: 'Transferencia',
     publicNumber: 'NQN-00012',
+    siteName: 'Neuquén',
+    source: 'WHATSAPP',
     status: 'DELIVERED',
     totalMinor: 8_500_000,
+    units: 1,
+    zoneName: null,
     ...overrides,
   };
 }
@@ -95,6 +105,17 @@ describe('Por cobrar por período (2026-12-05)', () => {
         totalMinor: 8_501_000,
       }),
     ]);
+  });
+
+  it('dice de qué ciudad y período es, sin repetir (2026-12-05)', () => {
+    const mixed: Receivable = {
+      ...beto,
+      orders: [...beto.orders, order({ id: 'b3', siteName: 'Mendoza' })],
+    };
+    expect(receivableWhere(mixed)).toEqual({
+      periods: ['Octubre 2', 'Noviembre 1'],
+      sites: ['Neuquén', 'Mendoza'],
+    });
   });
 
   it('filtra un período y rehace el total de cada cliente', () => {
