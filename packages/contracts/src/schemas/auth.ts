@@ -33,11 +33,24 @@ export const MeResponseSchema = z.object({
   }),
 });
 
+/** "Mi perfil" (2026-12-05): desde cuándo, con qué roles y cuánto se usó la cuenta. */
+export const AccountSummaryResponseSchema = z.object({
+  actions: z.object({ last30Days: z.number().int(), total: z.number().int() }),
+  firstActionAt: IsoDateTimeSchema.nullable(),
+  joinedAt: IsoDateTimeSchema,
+  lastActionAt: IsoDateTimeSchema.nullable(),
+  messagesSent: z.number().int(),
+  ordersCreated: z.number().int(),
+  roles: z.array(z.string()),
+  signInMethods: z.array(z.string()),
+});
+
 export const ProfileUpdateRequestSchema = z.object({
   displayName: z.string().trim().min(1).max(120),
 });
 
 export type MeResponse = z.infer<typeof MeResponseSchema>;
+export type AccountSummaryResponse = z.infer<typeof AccountSummaryResponseSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 export type LoginResponse = z.infer<typeof LoginResponseSchema>;
 export type OAuthExchangeRequest = z.infer<typeof OAuthExchangeRequestSchema>;

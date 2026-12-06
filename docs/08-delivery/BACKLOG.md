@@ -192,13 +192,19 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Mi perfil rehecho (2026-12-05)
+
+- [x] Los dos formularios sueltos pasan a ser un panel. Arriba, la cuenta: foto grande ("Cambiar foto"), nombre, correo, "En Verdeo desde marzo de 2026 · hace 9 meses" y los roles. Debajo, fichas con días en Verdeo, acciones de los últimos 30 días (y el total), pedidos cargados, mensajes en el chat y última actividad.
+- [x] `GET /api/v1/me/summary` (sólo sesión, como el resto de `/me`), con `PostgresAccountSummaryService`: todo sale de tablas que ya existen (usuarios, roles, `auth_identities`, auditoría por `actor_user_id`, `staff_messages`). Sin contadores aparte que se desincronicen. "Pedidos cargados" son las acciones `order.created` a su nombre.
+- [x] "Seguridad y recuperación", numerada en el orden en que se necesita: 1) correo de recuperación con "Mandarme el enlace" (el mismo de "¿Olvidaste tu contraseña?"), 2) contraseña (el formulario se abre con "Cambiar contraseña"), 3) formas de entrar (email y contraseña, Google), 4) sesiones abiertas, con "Cerrar" en cada una y "Cerrar las otras".
+- [x] Tema Lima: lo relleno de lima (botón principal, inicial de la barra y del menú) lleva letra negra; la blanca daba 1.3:1.
+
 ## Fotos de perfil verticales, sin "Ocultar apellidos" y Contable agrupado por ciudad (2026-12-05)
 
 - [x] Una foto de perfil vertical rompía todos los lugares donde sale (perfil, barra de arriba, chat): el contenedor es una grilla de fila automática y el `height: 100%` de la imagen no tenía contra qué resolverse, así que la foto tomaba su alto natural. Ahora la imagen se apoya en el contenedor (`position: absolute; inset: 0`) y se recorta al centro con `object-fit: cover`, sea cual sea la proporción.
 - [x] Se sacó "Ocultar apellidos" de las columnas de Pedidos (pantalla y Excel del período). No queda nadie trabado con los apellidos tapados: la preferencia guardada ya no se lee. El artículo de ayuda `pedidos-apellidos` se desactiva con `db:seed-help` (nueva lista `RETIRED_HELP_ARTICLE_KEYS`). Las rutas y el mensaje de reparto siguen sin apellidos, como siempre.
 - [x] Estadísticas → Análisis contable: con más de una ciudad en la tabla ("Todas"), la casilla "Agrupar por ciudad" junta los períodos (o los días de reparto) de cada ciudad bajo una fila con su subtotal. El Excel no cambia.
 - [ ] Reportes inteligentes en Estadísticas, con el motor de IA configurado (DeepSeek hoy).
-- [ ] Mi perfil: reemplazar los formularios por un panel con datos de la cuenta (desde cuándo, actividad) y las opciones de recuperación ordenadas.
 
 ## Temas Hoja y Lima, Verano para todo el año, sprint en Estado del sistema y Por cobrar con ciudad (2026-12-05)
 

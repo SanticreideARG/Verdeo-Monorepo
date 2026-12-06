@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-05-mi-perfil',
+    body: `"Mi perfil" está rehecho: arriba tu foto, tus roles y desde cuándo estás en Verdeo, con tus números (días, acciones del último mes, pedidos cargados, mensajes en el chat y última actividad). La seguridad quedó en orden: el correo para recuperar el acceso (con un botón para mandarte el enlace), la contraseña, las formas de entrar y las sesiones abiertas, que se pueden cerrar.`,
+  },
+  {
     key: '2026-12-05-fotos-y-contable',
     body: `Las fotos de perfil verticales ya no se estiran: se recortan al centro en el perfil, la barra de arriba y el chat. En Pedidos se sacó "Ocultar apellidos" de las columnas. En Estadísticas, con todas las ciudades elegidas, el análisis contable se puede agrupar por ciudad, con el subtotal de cada una.`,
   },

@@ -15,6 +15,14 @@ import type { helpArticles } from './schema/index.js';
 export const DEFAULT_HELP_ARTICLES: (typeof helpArticles.$inferInsert)[] = [
   // --- General ---------------------------------------------------------------------------------
   {
+    body: 'En "Mi perfil" (tocá tu foto, arriba a la derecha) está tu cuenta: la foto, el nombre, tus roles y desde cuándo estás en Verdeo. Abajo, tus números: días en Verdeo, acciones de los últimos 30 días, pedidos que cargaste, mensajes en el chat y tu última actividad.\n\nEn "Tus datos" cambiás el nombre a mostrar. La foto se cambia tocando "Cambiar foto" (JPEG, PNG o WebP, hasta 5 MB); si no es cuadrada se recorta al centro. El correo lo cambia un administrador.\n\n"Seguridad y recuperación", en orden:\n\n1. Correo de recuperación: si te olvidás la contraseña, el enlace llega ahí. "Mandarme el enlace" lo manda ahora.\n2. Contraseña: "Cambiar contraseña" pide la actual y la nueva (mínimo 12 caracteres). Al guardarla se cierran tus otras sesiones.\n3. Formas de entrar: con email y contraseña, con tu cuenta de Google, o las dos.\n4. Sesiones abiertas: dónde está abierta tu cuenta y cuándo se usó por última vez. Si no reconocés una, cerrala.',
+    category: 'General',
+    key: 'general-mi-perfil',
+    ordinal: 2,
+    requiredPermission: null,
+    title: 'Mi perfil: tu cuenta, tus números y cómo recuperar el acceso',
+  },
+  {
     body: 'Verdeo se organiza por secciones en el menú lateral: cada una corresponde a una parte de la operación (pedidos, cocina, clientes, reparto). Sólo ves las secciones para las que tenés permiso; si te falta acceso a algo, pedíselo a un administrador.\n\nEsta ayuda está siempre en Hera, la búho de abajo a la derecha. Podés navegarla por temas o buscar una palabra arriba.\n\nSi recién empezás, lo mejor es leer [[ciclo-vista-general]].',
     category: 'General',
     key: 'general-bienvenida',

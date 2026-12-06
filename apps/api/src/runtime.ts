@@ -14,6 +14,7 @@ import {
   PostgresAccessTokenRepository,
   PostgresAuditSink,
   PostgresSystemService,
+  PostgresAccountSummaryService,
   PostgresInboundEmailService,
   PostgresChatService,
   PostgresAIConfigurationService,
@@ -153,6 +154,7 @@ export function createApiRuntime(options: CreateApiRuntimeOptions) {
   const aiPrompts = new PostgresAIPromptService(database.db);
   const auditQuery = new PostgresAuditQueryService(database.db);
   const system = new PostgresSystemService(database.db);
+  const accountSummary = new PostgresAccountSummaryService(database.db);
   const inboundEmails = new PostgresInboundEmailService(database.db);
   const surveys = new PostgresSurveyService(database.db);
   const assistant = new PostgresAssistantService(database.db);
@@ -512,6 +514,7 @@ export function createApiRuntime(options: CreateApiRuntimeOptions) {
       await pingDatabase(database.db);
     },
     system,
+    accountSummary,
     ...(supabaseAuth
       ? {
           auditMirror: {

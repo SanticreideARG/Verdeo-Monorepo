@@ -168,6 +168,7 @@ import {
   MessagingConversationListResponseSchema,
   MessagingMessageListResponseSchema,
   MessagingSendRequestSchema,
+  AccountSummaryResponseSchema,
   MeResponseSchema,
   CycleClosedRequestSchema,
   CycleClosedResponseSchema,
@@ -1641,6 +1642,8 @@ interface CreateAppOptions {
         sync: () => Promise<{ copied: number; detail: string; ok: boolean }>;
       }
     | undefined;
+  /** "Mi perfil": desde cuándo, roles, formas de entrar y actividad de la cuenta (2026-12-05). */
+  accountSummary?: { forUser: (userId: string) => Promise<unknown> } | undefined;
   /** Errores del servidor y mapa de tablas, para el panel de estado. */
   system?:
     | {
@@ -3177,6 +3180,28 @@ export function createApp(options: CreateAppOptions) {
       id: user.id,
     });
     return context.json(payload);
+  });
+
+  // Lo que se cuenta de la propia cuenta: sólo hace falta la sesión, como el resto de /me.
+  app.get('/api/v1/me/summary', async (context) => {
+    const session = context.get('session');
+    const summary = options.accountSummary
+      ? await options.accountSummary.forUser(session.userId)
+      : null;
+    if (!summary) {
+      const code: ApiErrorCode = 'SERVICE_UNAVAILABLE';
+      return context.json(
+        {
+          error: {
+            code,
+            message: 'El resumen de la cuenta no está disponible.',
+            requestId: context.get('requestId'),
+          },
+        },
+        statusForCode(code),
+      );
+    }
+    return context.json(AccountSummaryResponseSchema.parse(contractValue(summary)));
   });
 
   const AVATAR_ALLOWED_CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);

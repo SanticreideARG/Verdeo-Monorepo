@@ -14596,3 +14596,219 @@ body:has(.modal-backdrop) .assistant-launcher.is-operator.is-saying {
   aspect-ratio: 1;
   object-position: center 30%;
 }
+
+/*
+ * Mi perfil (rehecho el 2026-12-05): la cuenta arriba (foto, nombre, roles, desde cuándo), sus
+ * números en fichas, y abajo los datos a la izquierda y la seguridad a la derecha.
+ */
+.account-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--db-border, var(--border-hairline));
+  border-radius: 1.25rem;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--db-accent, var(--color-forest)) 14%, var(--db-surface-solid, #fff)),
+    var(--db-surface-solid, #fff) 70%
+  );
+}
+.account-hero-photo {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+}
+.profile-avatar.account-avatar {
+  width: 104px;
+  height: 104px;
+  font-size: 2.4rem;
+  box-shadow:
+    0 0 0 4px var(--db-surface-solid, #fff),
+    0 8px 24px rgb(0 0 0 / 14%);
+}
+.account-hero-text {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.account-hero-text h2 {
+  margin: 0;
+  color: var(--db-text, var(--color-forest));
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: clamp(1.7rem, 3vw, 2.3rem);
+  font-weight: 700;
+  line-height: 1;
+}
+.account-hero-text p {
+  margin: 0;
+  color: var(--db-muted, var(--color-ink-muted));
+  font-size: 0.9rem;
+}
+.account-hero-text .account-since {
+  color: var(--db-text-soft, inherit);
+  font-weight: 600;
+}
+.account-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.account-roles li {
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--db-border, var(--border-hairline));
+  border-radius: 999px;
+  color: var(--db-accent, var(--color-forest));
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.account-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+.account-stats > div {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--db-border, var(--border-hairline));
+  border-radius: 1rem;
+  background: var(--db-surface, #fff);
+}
+.account-stats dt {
+  color: var(--db-muted, var(--color-ink-muted));
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.account-stats dd {
+  margin: 0;
+  color: var(--db-text, inherit);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.account-stats dd.is-text {
+  font-size: 1.25rem;
+}
+.account-stats small {
+  color: var(--db-muted, var(--color-ink-muted));
+  font-size: 0.75rem;
+}
+.account-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+.account-card-title {
+  margin: 0;
+  color: var(--db-text, var(--color-forest));
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.account-security {
+  display: grid;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: account-step;
+}
+.account-security > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.9rem 0 0.9rem 2.2rem;
+  border-top: 1px solid var(--db-border-soft, var(--border-hairline));
+  position: relative;
+  counter-increment: account-step;
+}
+.account-security > li:first-child {
+  border-top: 0;
+}
+/* Numeradas: es el orden en que se necesitan. */
+.account-security > li::before {
+  content: counter(account-step);
+  position: absolute;
+  top: 0.95rem;
+  left: 0;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--db-accent, var(--color-forest)) 16%, transparent);
+  color: var(--db-accent, var(--color-forest));
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.account-security > li > div:first-child {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.account-security small {
+  color: var(--db-muted, var(--color-ink-muted));
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.account-security-form {
+  flex-basis: 100%;
+}
+.account-security-form form {
+  margin-top: 0.25rem;
+}
+.account-sign-in,
+.account-sessions {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+}
+.account-sign-in li {
+  color: var(--db-muted, var(--color-ink-muted));
+}
+.account-sign-in li::before {
+  content: '○ ';
+}
+.account-sign-in li.is-linked {
+  color: var(--db-text, inherit);
+}
+.account-sign-in li.is-linked::before {
+  content: '● ';
+  color: var(--db-accent, var(--color-forest));
+}
+.account-sessions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--db-text-soft, inherit);
+}
+
+/*
+ * Lima (2026-12-05): todo lo que va relleno con el acento lleva letra negra. La base pone blanco,
+ * que sobre el lima casi no se lee (1.3:1); el negro del fondo da más de 14:1.
+ */
+.dashboard-shell[data-theme='lima']
+  :is(.button-primary, .dashboard-topbar-avatar, .dashboard-sidebar-user > span) {
+  color: var(--db-bg);
+}
+
+/* Las fichas de Mi perfil, separadas de la tarjeta de arriba. */
+.account-hero + .account-stats {
+  margin-top: 1rem;
+}
