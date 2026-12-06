@@ -631,6 +631,13 @@
       "when": 1796490622335,
       "tag": "0089_no_cobrados",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796522022202,
+      "tag": "0090_zonas_nombre_corto",
+      "breakpoints": true
     }
   ]
 }

@@ -61,6 +61,12 @@ export const geographicZones = pgTable(
       .references(() => operatingSites.id, { onDelete: 'restrict' }),
     slug: text('slug').notNull(),
     displayName: text('display_name').notNull(),
+    /*
+     * Nombre corto para el equipo (2026-12-05): "SUR" en vez de "Neuquén Sur". Lo usan la columna
+     * Zona de Pedidos, las hojas de ruta, Por cobrar y Clientes. Los clientes y la búsqueda en el
+     * mapa siguen usando el nombre completo. Vacío: se ve el completo.
+     */
+    shortName: text('short_name'),
     coverageDescription: text('coverage_description'),
     coverImageUrl: text('cover_image_url'),
     // The person who owns this zone operationally — not a login, just an informational contact.
