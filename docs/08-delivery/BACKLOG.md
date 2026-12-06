@@ -192,6 +192,15 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Nombre corto de las zonas y Reportes inteligentes (2026-12-05)
+
+- [x] Zonas con **nombre corto** para el equipo (migración `0090_zonas_nombre_corto`: `geographic_zones.short_name`, opcional). Pedido de Valle: que la Zona diga "SUR", "CENTRO", "NORTE" en vez de "Neuquén Sur". Se carga en Panel de control → Zonas, tocando la zona ("Nombre corto (opcional)"); vacío, se ve el completo. No se repite dentro de una ciudad.
+- [x] Lo usan, con `zoneLabelSql()` (el corto si hay, si no el completo): la columna y el filtro Zona de Pedidos, la Zona que se copia al pedido desde el domicilio (alta y cambio de domicilio), las hojas de ruta ("Martes · SUR"), Por cobrar y los domicilios de Clientes.
+- [x] Siguen con el nombre completo: lo que ven los clientes (formulario público), la búsqueda en el mapa y el reconocimiento de la zona escrita en una dirección. "Neuquén Sur" ayuda a ubicar; "SUR" no.
+- [x] Pedidos ya cargados con el nombre completo copiado en la Zona: se leen con el corto, sin reescribir el pedido. Al cambiar de domicilio, la Zona sigue al domicilio nuevo si la escrita era la del anterior, con el nombre completo o el corto.
+- [x] **Reportes inteligentes**, una pestaña nueva de Estadísticas (`/app/estadisticas/reportes`). Se elige qué mirar (panorama, ventas, cobros, ciudades, menú), el rango, la ciudad y, si se quiere, una pregunta. `POST /api/v1/stats/report` (`stats.read`) calcula los números con las mismas consultas de Estadísticas (indicadores, demanda, análisis contable y, con rango cerrado, el período anterior del mismo largo con los cambios ya calculados) y la tarea `stats_report` los redacta con el proveedor configurado (DeepSeek hoy). La IA no hace cuentas. Treinta por persona y por día; queda en el registro de ejecuciones con su costo, y su instrucción se puede reemplazar desde el Workbench.
+- [x] El reporte se pinta sin HTML (títulos, viñetas, negrita) y se puede copiar. Se guarda el último mientras dura la pestaña del navegador.
+
 ## Mi perfil rehecho (2026-12-05)
 
 - [x] Los dos formularios sueltos pasan a ser un panel. Arriba, la cuenta: foto grande ("Cambiar foto"), nombre, correo, "En Verdeo desde marzo de 2026 · hace 9 meses" y los roles. Debajo, fichas con días en Verdeo, acciones de los últimos 30 días (y el total), pedidos cargados, mensajes en el chat y última actividad.
@@ -204,7 +213,6 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Una foto de perfil vertical rompía todos los lugares donde sale (perfil, barra de arriba, chat): el contenedor es una grilla de fila automática y el `height: 100%` de la imagen no tenía contra qué resolverse, así que la foto tomaba su alto natural. Ahora la imagen se apoya en el contenedor (`position: absolute; inset: 0`) y se recorta al centro con `object-fit: cover`, sea cual sea la proporción.
 - [x] Se sacó "Ocultar apellidos" de las columnas de Pedidos (pantalla y Excel del período). No queda nadie trabado con los apellidos tapados: la preferencia guardada ya no se lee. El artículo de ayuda `pedidos-apellidos` se desactiva con `db:seed-help` (nueva lista `RETIRED_HELP_ARTICLE_KEYS`). Las rutas y el mensaje de reparto siguen sin apellidos, como siempre.
 - [x] Estadísticas → Análisis contable: con más de una ciudad en la tabla ("Todas"), la casilla "Agrupar por ciudad" junta los períodos (o los días de reparto) de cada ciudad bajo una fila con su subtotal. El Excel no cambia.
-- [ ] Reportes inteligentes en Estadísticas, con el motor de IA configurado (DeepSeek hoy).
 
 ## Temas Hoja y Lima, Verano para todo el año, sprint en Estado del sistema y Por cobrar con ciudad (2026-12-05)
 

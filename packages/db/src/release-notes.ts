@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-05-zonas-cortas-y-reportes',
+    body: `Las zonas pueden tener un nombre corto para el equipo: en Panel de control → Zonas, tocá la zona y completá "Nombre corto" (por ejemplo "SUR" para "Neuquén Sur"). Se ve en la columna Zona de Pedidos, las hojas de ruta, Por cobrar y Clientes; los clientes siguen viendo el nombre completo. Y en Estadísticas hay una pestaña nueva, "Reportes inteligentes": elegís qué mirar (ventas, cobros, ciudades, menú), el rango y la ciudad, y la IA cuenta en limpio lo que dicen los números del sistema.`,
+  },
+  {
     key: '2026-12-05-mi-perfil',
     body: `"Mi perfil" está rehecho: arriba tu foto, tus roles y desde cuándo estás en Verdeo, con tus números (días, acciones del último mes, pedidos cargados, mensajes en el chat y última actividad). La seguridad quedó en orden: el correo para recuperar el acceso (con un botón para mandarte el enlace), la contraseña, las formas de entrar y las sesiones abiertas, que se pueden cerrar.`,
   },

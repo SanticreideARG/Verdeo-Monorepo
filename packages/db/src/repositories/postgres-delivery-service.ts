@@ -43,6 +43,7 @@ import {
   payments,
   users,
 } from '../schema/index.js';
+import { zoneLabelSql } from './zone-label-sql.js';
 import {
   splitCashMethods,
   splitCashMinor,
@@ -402,7 +403,7 @@ export class PostgresDeliveryService {
           neighborhood: neighborhoods.displayName,
           status: orders.status,
           zoneId: customerAddresses.geographicZoneId,
-          zoneName: geographicZones.displayName,
+          zoneName: zoneLabelSql(),
         })
         .from(orders)
         .leftJoin(customerAddresses, eq(customerAddresses.id, orders.deliveryAddressId))
@@ -937,7 +938,7 @@ export class PostgresDeliveryService {
         longitude: customerAddresses.longitude,
         neighborhood: neighborhoods.displayName,
         publicNumber: orders.publicNumber,
-        zone: geographicZones.displayName,
+        zone: zoneLabelSql(),
       })
       .from(orders)
       .innerJoin(customers, eq(customers.id, orders.customerId))

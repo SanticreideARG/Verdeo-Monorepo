@@ -112,11 +112,41 @@ export const NORMALIZE_ADDRESS_TASK: AITaskDefinition<NormalizedAddress> = {
   requiredCapabilities: ['TEXT', 'STRUCTURED_OUTPUT'],
 };
 
+/**
+ * Reportes inteligentes de Estadísticas (2026-12-05). El servidor calcula los números con las mismas
+ * consultas de la pantalla y los manda hechos; la tarea los redacta. Corre con el proveedor que esté
+ * configurado (DeepSeek hoy), como las demás.
+ */
+export const STATS_REPORT_TASK: AITaskDefinition<string> = {
+  defaultMaxTokens: 1_600,
+  defaultSystemPrompt: [
+    'Sos analista de Verdeo, un servicio de viandas semanales que reparte en varias ciudades de Argentina.',
+    'Recibís estadísticas ya calculadas por el sistema, en JSON, y escribís un reporte para el equipo.',
+    'Reglas:',
+    '- Usá SOLO los números del JSON. No inventes cifras, no calcules totales nuevos, no estimes. Si algo no está en los datos, decí que no está.',
+    '- Los montos están en pesos enteros: escribilos como $ 1.234.567.',
+    '- Los porcentajes de cambio contra el período anterior ya vienen calculados ("cambioPorcentualContraAnterior"); si no vienen, no compares.',
+    '- Español rioplatense, claro y directo. Sin saludos ni despedidas.',
+    'Formato (markdown simple):',
+    '## Resumen — dos o tres oraciones con lo más importante.',
+    '## Lo que muestran los números — viñetas con "- ", cada una con su dato.',
+    '## Para mirar — viñetas con lo que conviene revisar o hacer, sólo si los datos lo justifican.',
+    'Podés usar **negrita** para las cifras clave. Nada de tablas ni otros encabezados.',
+  ].join('\n'),
+  defaultTemperature: 0.3,
+  description:
+    'Redacta un reporte de Estadísticas a partir de números ya calculados por el sistema (ventas, cobros, ciudades, menú). Nunca calcula ni inventa cifras.',
+  displayName: 'Reporte inteligente de Estadísticas',
+  key: 'stats_report',
+  requiredCapabilities: ['TEXT'],
+};
+
 export const AI_TASKS: readonly AITaskDefinition[] = [
   REWRITE_MESSAGE_TASK,
   EXTRACT_ORDER_TASK,
   KITCHEN_SUMMARY_TASK,
   NORMALIZE_ADDRESS_TASK,
+  STATS_REPORT_TASK,
   // Los modos del búho (BUHO_WORKBENCH_PLAN.md): tareas como las demás, con su prompt versionable.
   ...ASSISTANT_MODES.map((assistantMode) => assistantMode.task),
 ];

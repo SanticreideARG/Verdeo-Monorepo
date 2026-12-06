@@ -68,6 +68,22 @@ export const StatsOverviewSchema = z.object({
 });
 
 export type StatsOverview = z.infer<typeof StatsOverviewSchema>;
+
+/** Reportes inteligentes (2026-12-05): mismos filtros que la pantalla, un enfoque y una pregunta. */
+export const StatsReportRequestSchema = z.object({
+  focus: z.enum(['general', 'ventas', 'cobros', 'ciudades', 'menu']).default('general'),
+  from: z.string().trim().date().optional(),
+  operatingSiteId: UuidSchema.optional(),
+  question: z.string().trim().max(500).optional(),
+  to: z.string().trim().date().optional(),
+});
+
+export const StatsReportResponseSchema = z.object({
+  generatedAt: z.string(),
+  model: z.string(),
+  providerKey: z.string(),
+  report: z.string(),
+});
 export type StatsQuery = z.infer<typeof StatsQuerySchema>;
 
 // Análisis contable por período y ciudad (STATS_REDESIGN_PLAN.md). Mismo criterio que el informe

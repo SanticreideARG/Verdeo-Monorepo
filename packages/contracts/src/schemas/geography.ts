@@ -50,6 +50,8 @@ const GeographicZoneFieldsSchema = z.object({
   operatingSiteId: UuidSchema,
   publicPhoneOverride: ContactSchema.optional(),
   publicWhatsappOverride: ContactSchema.optional(),
+  /** Nombre corto para el equipo (2026-12-05). Vacío o null: se ve el completo. */
+  shortName: z.string().trim().max(40).nullable().optional(),
   slug: SlugSchema,
   sortOrder: z.number().int().min(0),
 });
@@ -104,6 +106,7 @@ export const GeographicZoneSchema = z.object({
   operatingSiteId: UuidSchema,
   publicPhoneOverride: z.string().nullable(),
   publicWhatsappOverride: z.string().nullable(),
+  shortName: z.string().nullable(),
   slug: z.string(),
   sortOrder: z.number().int(),
   updatedAt: IsoDateTimeSchema,

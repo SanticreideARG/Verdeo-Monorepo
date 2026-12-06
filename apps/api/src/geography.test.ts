@@ -53,6 +53,7 @@ const sampleZone = {
   operatingSiteId: sampleSite.id,
   publicPhoneOverride: null,
   publicWhatsappOverride: null,
+  shortName: null,
   slug: 'centro',
   sortOrder: 0,
   updatedAt: new Date('2026-08-17T10:00:00.000Z'),

@@ -497,6 +497,31 @@ describe('la zona geográfica del domicilio (2026-11-18)', () => {
     const report = await service.periodOrdersReport({ cycleId: CYCLE, zone: 'Plottier' });
     expect(report.orders.map((order) => order.zone).sort()).toEqual(['Izq', 'Plottier']);
   });
+
+  // Nombre corto (2026-12-05): "SUR" en vez de "Neuquén Sur", también en pedidos ya cargados.
+  it('con nombre corto, la Zona se lee corta aunque el pedido tenga copiado el nombre completo', async () => {
+    const { client, service } = await base();
+    await client.exec(`
+      insert into geographic_zones (id, operating_site_id, slug, display_name, short_name)
+      values ('${ZONE}', '${SITE}', 'neuquen-sur', 'Neuquén Sur', 'SUR');
+      insert into customer_addresses (id, customer_id, label, written_address, geographic_zone_id)
+      values ('${ADDRESS}', '${CUSTOMER}', 'Casa', 'Mitre 100', '${ZONE}');
+    `);
+    await service.createOrder({ ...pedido('2026-10-18'), deliveryAddressId: ADDRESS }, contexto);
+    const copiado = (await service.createOrder(
+      { ...pedido('2026-10-18'), deliveryAddressId: ADDRESS },
+      contexto,
+    )) as { id: string };
+    await client.exec(`update orders set delivery_day_text = 'Neuquén Sur' where id = '${copiado.id}';
+      update orders set status = 'CONFIRMED'`);
+
+    const listed = await service.listOrders({ limit: 10 });
+    expect(
+      (listed.items as { deliveryDayText: string | null; deliveryZone: string | null }[])
+        .map((order) => order.deliveryDayText?.trim() || order.deliveryZone)
+        .sort(),
+    ).toEqual(['SUR', 'SUR']);
+  });
 });
 
 describe('la Zona del pedido sale del domicilio (2026-11-18)', () => {

@@ -164,6 +164,7 @@ import {
 } from './payment-parts.js';
 import { PostgresAuditSink } from './postgres-audit-sink.js';
 import { owedMinorSql, owingSql, receivableSql } from './receivables-sql.js';
+import { zoneLabelSql } from './zone-label-sql.js';
 import { statsEvents } from './stats-events.js';
 import { statsPeriods } from './stats-periods.js';
 
@@ -486,11 +487,12 @@ function zoneOfOrder(order: {
  *
  * Se leía únicamente ese texto viejo, que en Valle está vacío: la zona se asigna al importar la base
  * y vive en `geographic_zone_id`, así que la columna Zona de Pedidos salía en "—" (2026-11-18).
- * Pide el `leftJoin` de `geographicZones` sobre el domicilio del pedido.
+ * Pide el `leftJoin` de `geographicZones` sobre el domicilio del pedido. Con nombre corto (2026-12-05)
+ * se ve el corto: es lo que lee el equipo.
  */
 const addressZone = sql<
   string | null
->`coalesce(${geographicZones.displayName}, nullif(trim(${customerAddresses.operationalZone}), ''))`;
+>`coalesce(nullif(trim(${geographicZones.shortName}), ''), ${geographicZones.displayName}, nullif(trim(${customerAddresses.operationalZone}), ''))`;
 
 function sameFamily(left: string, right: string): boolean {
   const key = (value: string) =>
@@ -1190,7 +1192,7 @@ export class PostgresOperationsService {
               siteId: geographicZones.operatingSiteId,
               siteName: operatingSites.displayName,
               writtenAddress: customerAddresses.writtenAddress,
-              zoneName: geographicZones.displayName,
+              zoneName: zoneLabelSql(),
             })
             .from(customerAddresses)
             .leftJoin(geographicZones, eq(geographicZones.id, customerAddresses.geographicZoneId))
@@ -3951,7 +3953,7 @@ export class PostgresOperationsService {
       : sql``;
     const raw = (await this.database.execute(sql`
       select a.id as address_id, a.customer_id, c.display_name as customer_name, a.label,
-             a.written_address, a.location_url, a.geocoding_status, z.display_name as zone_name,
+             a.written_address, a.location_url, a.geocoding_status, coalesce(nullif(trim(z.short_name), ''), z.display_name) as zone_name,
              n.display_name as neighborhood_name,
              (select count(*)::int from orders o
                 join sales_cycles s on s.id = o.sales_cycle_id
@@ -7167,7 +7169,7 @@ export class PostgresOperationsService {
             operatingSiteId: geographicZones.operatingSiteId,
             unit: customerAddresses.unit,
             writtenAddress: customerAddresses.writtenAddress,
-            zoneName: geographicZones.displayName,
+            zoneName: zoneLabelSql(),
           })
           .from(customerAddresses)
           .innerJoin(geographicZones, eq(geographicZones.id, customerAddresses.geographicZoneId))
@@ -7203,7 +7205,7 @@ export class PostgresOperationsService {
           const previousZone = current.deliveryAddressId
             ? (
                 await transaction
-                  .select({ name: geographicZones.displayName })
+                  .select({ full: geographicZones.displayName, name: zoneLabelSql() })
                   .from(customerAddresses)
                   .innerJoin(
                     geographicZones,
@@ -7211,10 +7213,11 @@ export class PostgresOperationsService {
                   )
                   .where(eq(customerAddresses.id, current.deliveryAddressId))
                   .limit(1)
-              )[0]?.name
+              )[0]
             : undefined;
           const written = current.deliveryDayText?.trim() ?? '';
-          if (!written || written === previousZone) followedZone = address.zoneName;
+          if (!written || written === previousZone?.name || written === previousZone?.full)
+            followedZone = address.zoneName ?? undefined;
         }
       } else if (customerChanged && input.deliveryAddress?.trim()) {
         // Una dirección escrita que no se pudo ubicar en una zona: queda el texto, sin domicilio.
@@ -7501,7 +7504,7 @@ export class PostgresOperationsService {
           operatingSiteId: geographicZones.operatingSiteId,
           unit: customerAddresses.unit,
           writtenAddress: customerAddresses.writtenAddress,
-          zoneName: geographicZones.displayName,
+          zoneName: zoneLabelSql(),
         })
         .from(customerAddresses)
         .innerJoin(geographicZones, eq(geographicZones.id, customerAddresses.geographicZoneId))
@@ -8093,7 +8096,7 @@ export class PostgresOperationsService {
         siteName: operatingSites.displayName,
         source: orders.source,
         status: orders.status,
-        zoneName: geographicZones.displayName,
+        zoneName: zoneLabelSql(),
         totalMinor: sql<number>`${owedMinorSql()}::int`,
       })
       .from(orders)
@@ -9519,7 +9522,11 @@ export class PostgresOperationsService {
         operatingSiteId: orders.operatingSiteId,
         notes: orders.notes,
         deliveryAddressLine2: orders.deliveryAddressLine2,
-        deliveryDayText: orders.deliveryDayText,
+        // Lo cargado antes del nombre corto (2026-12-05) tiene copiado el nombre completo de la zona:
+        // se lee con el corto, sin reescribir el pedido.
+        deliveryDayText: sql<
+          string | null
+        >`case when trim(${orders.deliveryDayText}) = ${geographicZones.displayName} then ${zoneLabelSql()} else ${orders.deliveryDayText} end`,
         deliveryTimeSlot: orders.deliveryTimeSlot,
         paidAt: orders.paidAt,
         paymentExpectation: orders.paymentExpectation,

@@ -39,6 +39,8 @@ export interface GeographicZone {
   operatingSiteId: string;
   publicPhoneOverride: string | null;
   publicWhatsappOverride: string | null;
+  /** Nombre corto para el equipo (2026-12-05); null: se ve el completo. */
+  shortName: string | null;
   slug: string;
   sortOrder: number;
   updatedAt: string;
@@ -87,6 +89,7 @@ export function GeographySettingsPage() {
     displayName: '',
     managerName: '',
     publicPhoneOverride: '',
+    shortName: '',
   });
 
   const canManageSites = profile?.permissions.includes('sites.manage') ?? false;
@@ -166,6 +169,7 @@ export function GeographySettingsPage() {
       displayName: selectedZone.displayName,
       managerName: selectedZone.managerName ?? '',
       publicPhoneOverride: selectedZone.publicPhoneOverride ?? '',
+      shortName: selectedZone.shortName ?? '',
     });
   }, [selectedZone]);
 
@@ -187,6 +191,22 @@ export function GeographySettingsPage() {
       setMessage(`Ya hay otra zona "${name}" en esta operación.`);
       return;
     }
+    /*
+     * El nombre corto (2026-12-05) es lo que lee el equipo en Pedidos y en las hojas de ruta: dos
+     * zonas con el mismo corto serían la misma en la lista.
+     */
+    const short = zoneEdit.shortName.trim();
+    const shortTaken =
+      short &&
+      zones.some(
+        (zone) =>
+          zone.id !== selectedZone.id &&
+          foldText(zone.shortName?.trim() || zone.displayName) === foldText(short),
+      );
+    if (shortTaken) {
+      setMessage(`Ya hay otra zona que se ve como "${short}" en esta operación.`);
+      return;
+    }
     setBusy(true);
     setMessage(null);
     const response = await apiRequest(`/api/v1/zones/${selectedZone.id}`, {
@@ -195,6 +215,7 @@ export function GeographySettingsPage() {
         ...(name === selectedZone.displayName ? {} : { displayName: name }),
         managerName: zoneEdit.managerName.trim() || undefined,
         publicPhoneOverride: zoneEdit.publicPhoneOverride.trim() || undefined,
+        shortName: short || null,
       }),
       method: 'PATCH',
     });
@@ -601,6 +622,7 @@ export function GeographySettingsPage() {
                       >
                         <strong className="block text-forest">{zone.displayName}</strong>
                         <small className="text-ink-muted">
+                          {zone.shortName ? `En el equipo: ${zone.shortName} · ` : ''}
                           {zone.slug} · {zone.active ? 'activa' : 'inactiva'}
                           {zone.managerName ? ` · Responsable: ${zone.managerName}` : ''}
                         </small>
@@ -658,6 +680,30 @@ export function GeographySettingsPage() {
                             }
                             value={zoneEdit.displayName}
                           />
+                          <small className="mt-1 block text-ink-muted">
+                            El que ven los clientes y el que se busca en el mapa.
+                          </small>
+                        </label>
+                        <label className="block text-sm">
+                          Nombre corto (opcional)
+                          <input
+                            className="mt-1 w-full rounded-lg border border-forest/10 px-3 py-2"
+                            disabled={!canManageZones}
+                            maxLength={40}
+                            onChange={(event) =>
+                              setZoneEdit((current) => ({
+                                ...current,
+                                shortName: event.target.value,
+                              }))
+                            }
+                            placeholder={selectedZone.displayName}
+                            value={zoneEdit.shortName}
+                          />
+                          <small className="mt-1 block text-ink-muted">
+                            Lo que lee el equipo en Pedidos, las hojas de ruta, Por cobrar y
+                            Clientes. Por ejemplo, &quot;SUR&quot; en vez de &quot;Neuquén
+                            Sur&quot;. Vacío: se ve el nombre completo.
+                          </small>
                         </label>
                         <label className="block text-sm">
                           Número de teléfono

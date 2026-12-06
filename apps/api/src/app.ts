@@ -314,6 +314,8 @@ import {
   StatsPeriodsQuerySchema,
   StatsPeriodsResponseSchema,
   StatsQuerySchema,
+  StatsReportRequestSchema,
+  StatsReportResponseSchema,
   UserAdminDetailSchema,
   UserListQuerySchema,
   UserListResponseSchema,
@@ -405,6 +407,11 @@ import { buildAssistantContext, type DispatchMoney } from './assistant-context.j
 import { buildKitchenLabelsPrintHtml } from './kitchen-labels-export.js';
 import { renderLabelDocument } from '@verdeo/labels';
 import { RequestStats } from './request-stats.js';
+import {
+  buildStatsReportData,
+  buildStatsReportPrompt,
+  precedingWindow,
+} from './stats-smart-report.js';
 import { buildOrdersExcel } from './orders-excel.js';
 import { buildPeriodReportExcel } from './orders-period-report.js';
 import {
@@ -6456,6 +6463,63 @@ export function createApp(options: CreateAppOptions) {
   });
 
   // "Lo que pasó": los eventos del período en curso para el feed de Estadísticas.
+  /*
+   * Reportes inteligentes (2026-12-05): los números salen de las mismas consultas que la pantalla;
+   * la IA (el proveedor configurado) sólo los redacta. Treinta por persona y por día.
+   */
+  app.post('/api/v1/stats/report', async (context) => {
+    if (!context.get('session').permissions.includes('stats.read')) return forbidden(context);
+    const input = StatsReportRequestSchema.safeParse(await context.req.json().catch(() => null));
+    if (!input.success)
+      return badRequest(context, 'Revisá el filtro del reporte.', input.error.issues);
+    const site = await resolveSiteQuery(context, input.data.operatingSiteId);
+    if (!site) return forbidden(context);
+    const { focus, from, question, to } = input.data;
+    const scope = site.operatingSiteId ? { operatingSiteId: site.operatingSiteId } : {};
+    const range = { ...(from ? { from } : {}), ...(to ? { to } : {}) };
+    const previousWindow = from && to ? precedingWindow(from, to) : null;
+    const operations = requireOperations();
+    const [overviewRaw, periodsRaw, previousRaw] = await Promise.all([
+      operations.getStatsOverview({ ...range, ...scope }),
+      operations.getStatsPeriods({ ...range, ...scope }),
+      previousWindow
+        ? operations.getStatsOverview({ ...previousWindow, ...scope })
+        : Promise.resolve(null),
+    ]);
+    const overview = StatsOverviewSchema.parse(contractValue(overviewRaw));
+    const periods = StatsPeriodsResponseSchema.parse(contractValue(periodsRaw));
+    const siteName = site.operatingSiteId
+      ? (overview.byZone.find((row) => row.operatingSiteId === site.operatingSiteId)
+          ?.operatingSiteName ??
+        periods.rows[0]?.operatingSiteName ??
+        'la ciudad elegida')
+      : null;
+    const data = buildStatsReportData({
+      filters: { from, siteName, to },
+      overview,
+      periods,
+      previous:
+        previousWindow && previousRaw
+          ? {
+              ...previousWindow,
+              overview: StatsOverviewSchema.parse(contractValue(previousRaw)),
+            }
+          : null,
+    });
+    const result = await requireAiTasks().runTask('stats_report', {}, aiEngineContext(context), {
+      dailyLimit: { max: 30, taskPrefix: 'stats_report' },
+      userPrompt: buildStatsReportPrompt({ data, focus, question }),
+    });
+    return context.json(
+      StatsReportResponseSchema.parse({
+        generatedAt: new Date().toISOString(),
+        model: result.model,
+        providerKey: result.providerKey,
+        report: typeof result.output === 'string' ? result.output : JSON.stringify(result.output),
+      }),
+    );
+  });
+
   app.get('/api/v1/stats/events', async (context) => {
     if (!context.get('session').permissions.includes('stats.read')) return forbidden(context);
     const site = await resolveSiteQuery(context, context.req.query('operatingSiteId'));

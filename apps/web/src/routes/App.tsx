@@ -66,6 +66,7 @@ import { SurveysPage } from './SurveysPage.js';
 import { TrackOrderPage } from './TrackOrderPage.js';
 import { UsersAdminPage } from './UsersAdminPage.js';
 import { StatsPage } from './StatsPage.js';
+import { StatsReportsPage } from './StatsReportsPage.js';
 
 function BrandMark() {
   return (
@@ -427,6 +428,7 @@ export function App() {
           }
         />
         <Route path="/app/estadisticas" element={<StatsPage />} />
+        <Route path="/app/estadisticas/reportes" element={<StatsReportsPage />} />
         <Route
           path="/app/contenidos"
           element={

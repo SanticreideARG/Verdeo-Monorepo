@@ -17,6 +17,8 @@ interface AnalysisTab {
  */
 const ANALYSIS_TABS: readonly AnalysisTab[] = [
   { href: '/app/estadisticas', label: 'Estadísticas', permission: 'stats.read' },
+  // Reportes inteligentes (2026-12-05): la IA configurada redacta lo que dicen los números.
+  { href: '/app/estadisticas/reportes', label: 'Reportes inteligentes', permission: 'stats.read' },
   { href: '/app/encuestas', label: 'Encuestas', permission: 'surveys.read' },
 ];
 
@@ -32,16 +34,15 @@ export function AnalysisTabs({ permissions }: { permissions: readonly string[] }
 
   // Con una sola pestaña no hay nada que elegir: la tira sería un título repetido.
   if (tabs.length <= 1) return null;
+  const active = tabs
+    .filter((tab) => location.pathname === tab.href || location.pathname.startsWith(`${tab.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
     <nav aria-label="Secciones de Estadísticas" className="panel-tabs">
       <div>
         {tabs.map((tab) => (
-          <Link
-            className={location.pathname.startsWith(tab.href) ? 'is-active' : ''}
-            key={tab.href}
-            to={tab.href}
-          >
+          <Link className={tab.href === active ? 'is-active' : ''} key={tab.href} to={tab.href}>
             {tab.label}
           </Link>
         ))}

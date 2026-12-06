@@ -21,16 +21,17 @@ describe('findTask', () => {
     expect(findTask('does_not_exist')).toBeUndefined();
   });
 
-  it('lists the V1 tasks plus address normalization, then the owl modes', () => {
+  it('lists the V1 tasks plus address normalization and the stats report, then the owl modes', () => {
     const keys = AI_TASKS.map((task) => task.key);
-    expect(keys.slice(0, 4)).toEqual([
+    expect(keys.slice(0, 5)).toEqual([
       'rewrite_message',
       'extract_order',
       'kitchen_summary',
       'normalize_address',
+      'stats_report',
     ]);
     // Los modos del búho (BUHO_WORKBENCH_PLAN.md) son tareas como las demás, con prompt de fábrica.
-    const owl = AI_TASKS.slice(4);
+    const owl = AI_TASKS.slice(5);
     expect(owl.length).toBeGreaterThan(15);
     expect(owl.every((task) => task.key.startsWith('buho_') && task.defaultSystemPrompt)).toBe(
       true,

@@ -65,6 +65,8 @@ export interface GeographicZoneUpdateInput {
   managerName?: string | null | undefined;
   publicPhoneOverride?: string | null | undefined;
   publicWhatsappOverride?: string | null | undefined;
+  /** Vacío o null: se ve el nombre completo. */
+  shortName?: string | null | undefined;
   slug?: string | undefined;
   sortOrder?: number | undefined;
 }
@@ -126,6 +128,7 @@ const zoneColumns = {
   operatingSiteId: geographicZones.operatingSiteId,
   publicPhoneOverride: geographicZones.publicPhoneOverride,
   publicWhatsappOverride: geographicZones.publicWhatsappOverride,
+  shortName: geographicZones.shortName,
   slug: geographicZones.slug,
   sortOrder: geographicZones.sortOrder,
   updatedAt: geographicZones.updatedAt,
@@ -154,6 +157,7 @@ function zoneAuditFields(row: {
   active: boolean;
   displayName: string;
   operatingSiteId: string;
+  shortName: string | null;
   slug: string;
   sortOrder: number;
 }): JsonValue {
@@ -161,6 +165,7 @@ function zoneAuditFields(row: {
     active: row.active,
     displayName: row.displayName,
     operatingSiteId: row.operatingSiteId,
+    shortName: row.shortName,
     slug: row.slug,
     sortOrder: row.sortOrder,
   };
@@ -459,6 +464,9 @@ export class PostgresGeographyService {
           ...(input.publicWhatsappOverride === undefined
             ? {}
             : { publicWhatsappOverride: input.publicWhatsappOverride }),
+          ...(input.shortName === undefined
+            ? {}
+            : { shortName: input.shortName?.trim() ? input.shortName.trim() : null }),
           ...(input.slug === undefined ? {} : { slug: input.slug }),
           ...(input.sortOrder === undefined ? {} : { sortOrder: input.sortOrder }),
           updatedAt: new Date(),
