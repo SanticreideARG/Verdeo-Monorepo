@@ -192,6 +192,29 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Ciudades por persona, Contabilidad, Panel para operadores (2026-12-08)
+
+- [x] **Incidente: las cuentas de operador sin selector de ciudad.** `/api/v1/scope` les devolvía `{"canSelectGlobal":false,"defaultSiteId":null,"sites":[]}`: ninguna ciudad asignada y sin `sites.access_all`. Rastreo: ningún cambio desplegado ese día toca ciudades de cuentas ni permisos de roles (0089 crea tablas de cobros, 0090 agrega `short_name`; los seeds son ayuda y novedades; tampoco hay pantalla ni endpoint que cambie los permisos de un rol). Lo que sí cambia el alcance de una cuenta es su rol o sus excepciones desde Usuarios (`user.roles_updated`, `user.permission_overrides_updated` en Auditoría): una cuenta que veía todas por su rol y pasa a operador sin ciudad asignada queda así. Mitigación en producción: todas las cuentas con superusuario, temporalmente.
+- [x] **Fuga cerrada:** una cuenta sin ciudades y sin vista global tenía "default" null, que es justamente la vista de todas las ciudades: veía los datos de todas sin selector. Ahora `resolveScopeSelection` responde 403 con "Tu usuario no tiene ninguna ciudad asignada…". La barra muestra "Sin ciudad asignada" en vez de esconder el selector.
+- [x] **Ciudades en Usuarios**: en la ficha de cada persona, las ciudades que ve (varias) y con cuál entra. `GET/PUT /api/v1/users/:id/sites` (`users.read` / `users.edit`), auditado como `user.sites_updated`. Antes sólo se elegía una al crear la cuenta y no había cómo cambiarla.
+- [x] **Contabilidad** (antes "Estadísticas"): sólo superusuarios. Migración `0091_contabilidad_y_panel_operador` saca `stats.read` a todo rol que no sea superadmin y las excepciones que se lo den a alguien que no lo es. Quien no tiene Contabilidad ve "Encuestas" como entrada propia del menú. Con todas las cuentas en superusuario, la restricción no se nota hasta volver a los roles de cada uno.
+- [x] **Panel de control para el operador** (`settings.access`, en `role-defaults.ts` y en la 0091): ve Ciudades y zonas, Reparto y Direcciones (para leer), Tags, Cobros y Apariencia. Menú pide ahora `production.generate` y Medios de pago `payments.override` para verse en el panel.
+- [x] **Informe del período** con las planillas de cocina: hojas "Conciliado" y "Producción" a continuación de "Pedidos" y "Reparto", con lo que hay ahora (como "Consolidado al momento"), sin congelar ni anotar una planilla enviada. Sólo con `production.read` y sin recorte de zona o reparto.
+- [ ] **Volver a los roles**: pasar a operador las cuentas que no son superusuario, asignarles ciudades en Usuarios y correr la 0091.
+- [ ] **Auditoría de seguridad completa** (checklist, 2026-12-08 a la noche):
+  - [ ] Permisos: cada endpoint de `app.ts` pide su permiso (buscar handlers sin `permissions.includes` ni `requirePermission`); los de `settings.access` revisados contra lo que el operador ve ahora.
+  - [ ] Alcance por ciudad: todo endpoint que lee pedidos, clientes, cobros, stock o reparto pasa por `resolveScopeSelection`; ninguno acepta `operatingSiteId` del cuerpo sin cruzarlo con el alcance.
+  - [ ] Cuentas: quién es superusuario, quién tiene excepciones, cuentas inactivas o sin uso, sesiones abiertas viejas.
+  - [ ] Sesiones y cookies: `HttpOnly`, `Secure`, `SameSite`, vencimiento, cierre de sesión que invalida en el servidor.
+  - [ ] Enlaces públicos: `/reparto/:token`, seguimiento de pedido, tokens de acceso; que venzan y no expongan más de lo necesario.
+  - [ ] Entradas: validación zod en cada cuerpo y query; subida de archivos (fotos, planillas) con tipo y tamaño; nada de HTML sin escapar.
+  - [ ] Webhooks y correo entrante: firma verificada (`readSignedInbound`), reintentos sin duplicar.
+  - [ ] IA: límites diarios, que el prompt no reciba datos de otra ciudad, costos.
+  - [ ] Secretos: nada en el repo ni en logs; variables de Vercel revisadas; rotación de las que se compartieron.
+  - [ ] Dependencias: `pnpm audit`, versiones con avisos.
+  - [ ] Cabeceras: CORS sólo al origen de la web, CSP, `cache-control: no-store` en lo privado.
+  - [ ] Respaldos: que existan, que se puedan restaurar, quién los puede bajar.
+
 ## Nuevo pedido y Editar en modales, cliente desde un correo (2026-12-08)
 
 - [x] **Nuevo pedido** se abre en un modal encima de la lista (antes, un formulario abajo de los avisos y paneles: había que bajar a buscarlo). En el teléfono, a pantalla completa. Cerrar no borra nada: el borrador queda. Escape cierra, salvo con la lista de clientes abierta; un clic afuera no.

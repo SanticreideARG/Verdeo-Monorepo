@@ -124,6 +124,8 @@ import {
   GeographicZoneCreateRequestSchema,
   GeographicZoneListResponseSchema,
   GeographicZoneSchema,
+  UserSitesSchema,
+  UserSitesUpdateRequestSchema,
   GeographicZoneUpdateRequestSchema,
   IdParamSchema,
   OperatingSiteCreateRequestSchema,
@@ -426,6 +428,7 @@ import {
 } from '@verdeo/orders';
 import {
   buildProductionExcel,
+  kitchenSheets,
   buildProductionPrintHtml,
   buildProductionWhatsAppText,
   productionSnapshotFilenameBase,
@@ -532,6 +535,16 @@ interface GeographyEngine {
   listActiveZones(operatingSiteId: string | null): Promise<unknown>;
   listZones(operatingSiteId: string): Promise<unknown>;
   resolveScope(userId: string, canAccessAllSites: boolean): Promise<ResolvedScope>;
+  /** Las ciudades de una persona (2026-12-08). Opcionales: los tests de otras pantallas no las usan. */
+  listUserSites?(
+    userId: string,
+  ): Promise<{ defaultSiteId: string | null; operatingSiteIds: string[] }>;
+  setUserSites?(
+    userId: string,
+    operatingSiteIds: readonly string[],
+    defaultSiteId: string | null,
+    context: GeographyContext,
+  ): Promise<{ defaultSiteId: string | null; operatingSiteIds: string[] }>;
   updateSite(
     id: string,
     input: OperatingSiteUpdateRequest,
@@ -2053,6 +2066,27 @@ export function createApp(options: CreateAppOptions) {
     const requested = context.req.header(SITE_SCOPE_HEADER)?.trim();
 
     if (!requested || requested.toLowerCase() === 'global') {
+      /*
+       * Sin ninguna ciudad asignada y sin poder ver todas, no hay operación que usar (2026-12-08).
+       *
+       * El "default" de una cuenta así es null, y null es justamente "todas las ciudades": las
+       * cuentas de operador sin ciudad veían los datos de todas, sin selector. Se corta con un
+       * mensaje que dice qué hacer, en vez de abrir lo que no le corresponde.
+       */
+      if (!scope.canSelectGlobal && !scope.defaultSiteId) {
+        const code: ApiErrorCode = 'FORBIDDEN';
+        return context.json(
+          {
+            error: {
+              code,
+              message:
+                'Tu usuario no tiene ninguna ciudad asignada. Pedile a un administrador que te asigne una en Panel de control → Usuarios.',
+              requestId: context.get('requestId'),
+            },
+          },
+          statusForCode(code),
+        );
+      }
       // No explicit selection never widens access: global only for sessions allowed to use it,
       // otherwise the session's own default operation.
       context.set('scope', {
@@ -3613,6 +3647,38 @@ export function createApp(options: CreateAppOptions) {
       return badRequest(context, 'Revisá el estado del usuario.');
     const detail = await requireUserAdmin().setStatus(params.data.id, input.data.active);
     return context.json(UserAdminDetailSchema.parse(contractValue(detail)));
+  });
+
+  /*
+   * Las ciudades de una persona (2026-12-08). Sin una, una cuenta sin vista global no entra a los
+   * datos; antes no había cómo asignarlas después de crear la cuenta.
+   */
+  app.get('/api/v1/users/:id/sites', async (context) => {
+    if (!context.get('session').permissions.includes('users.read')) return forbidden(context);
+    const params = IdParamSchema.safeParse(context.req.param());
+    if (!params.success) return badRequest(context, 'La persona indicada no es válida.');
+    const geography = requireGeography();
+    if (!geography.listUserSites) throw new Error('User sites are not configured');
+    return context.json(UserSitesSchema.parse(await geography.listUserSites(params.data.id)));
+  });
+
+  app.put('/api/v1/users/:id/sites', async (context) => {
+    if (!context.get('session').permissions.includes('users.edit')) return forbidden(context);
+    const params = IdParamSchema.safeParse(context.req.param());
+    const input = UserSitesUpdateRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!params.success || !input.success)
+      return badRequest(context, 'Revisá las ciudades elegidas.');
+    const geography = requireGeography();
+    if (!geography.setUserSites) throw new Error('User sites are not configured');
+    const saved = await geography.setUserSites(
+      params.data.id,
+      input.data.operatingSiteIds,
+      input.data.defaultSiteId ?? null,
+      geographyContext(context),
+    );
+    return context.json(UserSitesSchema.parse(saved));
   });
 
   app.put('/api/v1/users/:id/roles', async (context) => {
@@ -7237,8 +7303,33 @@ export function createApp(options: CreateAppOptions) {
       'content-type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
+    /*
+     * Las planillas de cocina, Conciliado y Producción, en el mismo libro (2026-12-08). Con lo que
+     * hay ahora, como "Consolidado al momento" de Cocina, pero sin congelar ni anotar una planilla
+     * enviada: esto es un informe, no un envío. Sólo con permiso de ver producción, y sólo sin
+     * recorte de zona o reparto (la planilla de cocina es del período entero).
+     */
+    const extraSheets =
+      context.get('session').permissions.includes('production.read') && !zone && !runId
+        ? kitchenSheets({
+            ...KitchenSummaryResponseSchema.parse(
+              contractValue(
+                await requireOperations().kitchenSummary(
+                  cycle.data.cycleId,
+                  context.get('scope')?.operatingSiteId ?? null,
+                ),
+              ),
+            ),
+            actuals: [],
+            delta: null,
+            subtitle: 'Consolidado al momento',
+          })
+        : [];
     return context.body(
-      buildPeriodReportExcel(buildPeriodReport(report.orders), { cycleAlias: report.cycleAlias }),
+      buildPeriodReportExcel(buildPeriodReport(report.orders), {
+        cycleAlias: report.cycleAlias,
+        extraSheets,
+      }),
     );
   });
 

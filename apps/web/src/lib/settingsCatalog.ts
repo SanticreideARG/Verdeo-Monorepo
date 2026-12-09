@@ -57,16 +57,18 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       {
         description: 'Cómo se arma y se cobra el menú personalizado en cada ciudad.',
         href: '/app/ajustes/menu',
+        // Sólo quien lo administra (2026-12-08): el operador entra al panel, pero esto no es suyo.
         keywords: ['intuitivo', 'especial', 'menú', 'precio', 'platos', 'personalizado'],
         label: 'Menú personalizado',
-        permission: 'production.read',
+        permission: 'production.generate',
       },
       {
         description: 'Con qué se puede pagar: efectivo, transferencia y lo que agregues.',
         href: '/app/ajustes/pagos',
+        // Sólo quien los administra (2026-12-08).
         keywords: ['pago', 'cobro', 'efectivo', 'transferencia', 'tarjeta', 'mercado pago'],
         label: 'Métodos de pago',
-        permission: 'payments.read',
+        permission: 'payments.override',
       },
       {
         description:

@@ -16,7 +16,8 @@ interface AnalysisTab {
  * Cada pestaña sigue siendo su propia ruta, así la lógica de permisos y de carga no cambia.
  */
 const ANALYSIS_TABS: readonly AnalysisTab[] = [
-  { href: '/app/estadisticas', label: 'Estadísticas', permission: 'stats.read' },
+  // "Contabilidad" desde el 2026-12-08 (antes "Estadísticas"): sólo superusuarios.
+  { href: '/app/estadisticas', label: 'Contabilidad', permission: 'stats.read' },
   // Reportes inteligentes (2026-12-05): la IA configurada redacta lo que dicen los números.
   { href: '/app/estadisticas/reportes', label: 'Reportes inteligentes', permission: 'stats.read' },
   { href: '/app/encuestas', label: 'Encuestas', permission: 'surveys.read' },

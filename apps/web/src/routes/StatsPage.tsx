@@ -143,18 +143,18 @@ export function StatsPage() {
       .catch(() => setSites([]));
   }, [profile?.permissions]);
 
-  if (failed) return <DashboardFailed label="las estadísticas" />;
+  if (failed) return <DashboardFailed label="la contabilidad" />;
   if (!profile) return <DashboardLoading />;
 
   if (!canRead) {
-    // La entrada "Estadísticas" del menú también lleva a Encuestas: quien sólo ve encuestas (el
+    // Quien llega acá sin Contabilidad y con Encuestas: quien sólo ve encuestas (el
     // operador) llega directo ahí, en vez de a un "no tenés permiso".
     if (profile.permissions.includes('surveys.read'))
       return <Navigate replace to="/app/encuestas" />;
     return (
       <DashboardShell profile={profile} onLogout={() => void logout()}>
         <section className="dashboard-panel">
-          <h1 className="text-2xl font-semibold text-forest">Estadísticas</h1>
+          <h1 className="text-2xl font-semibold text-forest">Contabilidad</h1>
           <p className="mt-3 text-ink-muted">Tu usuario no tiene permiso para ver esto.</p>
         </section>
       </DashboardShell>
@@ -259,7 +259,7 @@ export function StatsPage() {
       <section className="dashboard-panel">
         <header>
           <p className="dashboard-kicker">Decisiones</p>
-          <h1 className="text-2xl font-semibold text-forest">Estadísticas</h1>
+          <h1 className="text-2xl font-semibold text-forest">Contabilidad</h1>
           <p className="mt-2 max-w-3xl text-sm text-ink-muted">
             Sin los pedidos cancelados. Con fechas, cada número se compara con el mismo tiempo justo
             antes.

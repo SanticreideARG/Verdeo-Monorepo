@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { AuditService, type JsonValue } from '@verdeo/audit';
 
@@ -212,6 +212,79 @@ export class PostgresGeographyService {
 
   // Scope resolution. The membership table is the authority over what a session may select;
   // the client's stored preference is never trusted (ADR-031).
+  /**
+   * Las ciudades asignadas a una persona (2026-12-08), para editarlas en Usuarios. Antes sólo se
+   * elegía una al crear la cuenta y no había cómo cambiarla: las cuentas de operador sin ciudad
+   * quedaban sin selector y sin manera de arreglarlo desde la pantalla.
+   */
+  public async listUserSites(userId: string) {
+    const rows = await this.database
+      .select({
+        defaultSite: userOperatingSites.defaultSite,
+        operatingSiteId: userOperatingSites.operatingSiteId,
+      })
+      .from(userOperatingSites)
+      .where(and(eq(userOperatingSites.userId, userId), eq(userOperatingSites.active, true)));
+    return {
+      defaultSiteId:
+        rows.find((row) => row.defaultSite)?.operatingSiteId ?? rows[0]?.operatingSiteId ?? null,
+      operatingSiteIds: rows.map((row) => row.operatingSiteId),
+    };
+  }
+
+  /**
+   * Reemplaza las ciudades de una persona. La principal (con la que entra) es `defaultSiteId` si
+   * está entre las elegidas; si no, la primera. Queda en la auditoría con el antes y el después.
+   */
+  public async setUserSites(
+    userId: string,
+    operatingSiteIds: readonly string[],
+    defaultSiteId: string | null,
+    context: GeographyContext,
+  ) {
+    const unique = [...new Set(operatingSiteIds)];
+    return this.database.transaction(async (transaction) => {
+      if (unique.length > 0) {
+        const found = await transaction
+          .select({ id: operatingSites.id })
+          .from(operatingSites)
+          .where(inArray(operatingSites.id, unique));
+        if (found.length !== unique.length) throw new OperatingSiteNotFoundError();
+      }
+      const before = await transaction
+        .select({ operatingSiteId: userOperatingSites.operatingSiteId })
+        .from(userOperatingSites)
+        .where(and(eq(userOperatingSites.userId, userId), eq(userOperatingSites.active, true)));
+      await transaction.delete(userOperatingSites).where(eq(userOperatingSites.userId, userId));
+      const principal = defaultSiteId && unique.includes(defaultSiteId) ? defaultSiteId : unique[0];
+      if (unique.length > 0) {
+        await transaction.insert(userOperatingSites).values(
+          unique.map((operatingSiteId) => ({
+            active: true,
+            assignedByUserId: context.actorUserId ?? null,
+            defaultSite: operatingSiteId === principal,
+            operatingSiteId,
+            userId,
+          })),
+        );
+      }
+      await new AuditService(new PostgresAuditSink(transaction)).record({
+        action: 'user.sites_updated',
+        actor: context.actorUserId
+          ? { type: 'user', userId: context.actorUserId }
+          : { type: 'system' },
+        after: { defaultSiteId: principal ?? null, operatingSiteIds: unique },
+        before: { operatingSiteIds: before.map((row) => row.operatingSiteId) },
+        correlationId: context.correlationId,
+        entityId: userId,
+        entityType: 'user',
+        requestId: context.requestId,
+        source: context.source,
+      });
+      return { defaultSiteId: principal ?? null, operatingSiteIds: unique };
+    });
+  }
+
   public async resolveScope(userId: string, canAccessAllSites: boolean) {
     if (canAccessAllSites) {
       const sites = await this.database

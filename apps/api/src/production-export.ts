@@ -399,7 +399,8 @@ function styleOrderSheet(sheet: WorkSheet, rows: readonly (number | string)[][])
   });
 }
 
-export function buildProductionExcel(report: ProductionReport): ArrayBuffer {
+/** La hoja "Producción base": por variedad y tamaño, unidades, pedidos, real, delta y excepciones. */
+function productionBaseSheet(report: ProductionReport): WorkSheet {
   const { actuals, base, delta } = report;
   const actualByKey = new Map(
     actuals.map((actual) => [
@@ -410,7 +411,46 @@ export function buildProductionExcel(report: ProductionReport): ArrayBuffer {
   const deltaByKey = new Map(
     (delta ?? []).map((line) => [lineLabel(line.familyName, line.variantName), line.deltaUnits]),
   );
+  const title = `Producción — ${report.cycle.alias} · ${report.subtitle}`;
+  return sheetWithTitle(
+    title,
+    base.map((line) => {
+      const key = lineLabel(line.familyName, line.variantName);
+      return {
+        Familia: line.familyName,
+        Tamaño: line.variantName,
+        // Unidades y pedidos son dos números distintos: ocho unidades pueden ser ocho pedidos de
+        // una o dos de cuatro, y eso cambia cuántos paquetes se arman.
+        Unidades: line.quantityUnits,
+        Pedidos: line.orderCount,
+        'Producción real': actualByKey.get(key) ?? '',
+        Delta: delta ? (deltaByKey.get(key) ?? 0) : '',
+        Excepciones: line.exceptions
+          .map(
+            (exception) =>
+              `${exception.quantityUnits} (${exception.customerDisplayName}): ${exception.dietaryInstructions.join(' · ')}`,
+          )
+          .join(' | '),
+      };
+    }),
+    [24, 10, 12, 10, 16, 8, 60],
+    ['Unidades', 'Pedidos', 'Producción real', 'Delta'],
+  );
+}
 
+/**
+ * Las dos planillas de cocina para sumar a otro libro (2026-12-08): el informe del período de
+ * Pedidos lleva "Conciliado" y "Producción" junto a sus hojas, para tener todo el período en un
+ * solo Excel.
+ */
+export function kitchenSheets(report: ProductionReport): { name: string; sheet: WorkSheet }[] {
+  return [
+    { name: 'Conciliado', sheet: conciliadoSheet(report) },
+    { name: 'Producción', sheet: productionBaseSheet(report) },
+  ];
+}
+
+export function buildProductionExcel(report: ProductionReport): ArrayBuffer {
   const title = `Producción — ${report.cycle.alias} · ${report.subtitle}`;
   const workbook = XLSX.utils.book_new();
   // La primera hoja es la del cliente: es la que se abre al descargar.
@@ -419,34 +459,7 @@ export function buildProductionExcel(report: ProductionReport): ArrayBuffer {
   // La segunda, el conciliado con el formato del cliente.
   XLSX.utils.book_append_sheet(workbook, conciliadoSheet(report), 'Conciliado');
 
-  XLSX.utils.book_append_sheet(
-    workbook,
-    sheetWithTitle(
-      title,
-      base.map((line) => {
-        const key = lineLabel(line.familyName, line.variantName);
-        return {
-          Familia: line.familyName,
-          Tamaño: line.variantName,
-          // Unidades y pedidos son dos números distintos: ocho unidades pueden ser ocho pedidos de
-          // una o dos de cuatro, y eso cambia cuántos paquetes se arman.
-          Unidades: line.quantityUnits,
-          Pedidos: line.orderCount,
-          'Producción real': actualByKey.get(key) ?? '',
-          Delta: delta ? (deltaByKey.get(key) ?? 0) : '',
-          Excepciones: line.exceptions
-            .map(
-              (exception) =>
-                `${exception.quantityUnits} (${exception.customerDisplayName}): ${exception.dietaryInstructions.join(' · ')}`,
-            )
-            .join(' | '),
-        };
-      }),
-      [24, 10, 12, 10, 16, 8, 60],
-      ['Unidades', 'Pedidos', 'Producción real', 'Delta'],
-    ),
-    'Producción base',
-  );
+  XLSX.utils.book_append_sheet(workbook, productionBaseSheet(report), 'Producción base');
 
   // Los platos de los Intuitivos, sumados: es la hoja con la que se va a comprar.
   if (report.dishTally.length > 0) {

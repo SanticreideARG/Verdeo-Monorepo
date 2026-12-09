@@ -161,6 +161,9 @@ export function UsersAdminPage() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [detail, setDetail] = useState<UserDetail | null>(null);
   const [selectedRoleIds, setSelectedRoleIds] = useState<Set<string>>(new Set());
+  // Las ciudades de la persona elegida (2026-12-08): antes sólo se elegía una al crear la cuenta.
+  const [userSiteIds, setUserSiteIds] = useState<Set<string>>(new Set());
+  const [userDefaultSiteId, setUserDefaultSiteId] = useState<string | null>(null);
   const [overrideEffects, setOverrideEffects] = useState<Map<string, 'allow' | 'deny' | 'none'>>(
     new Map(),
   );
@@ -259,6 +262,17 @@ export function UsersAdminPage() {
     const loaded = (await response.json()) as UserDetail;
     setDetail(loaded);
     setSelectedRoleIds(new Set(loaded.roles.map((role) => role.id)));
+    void apiRequest(`/api/v1/users/${userId}/sites`, { notify: false }).then(
+      async (sitesResponse) => {
+        if (!sitesResponse.ok) return;
+        const assigned = (await sitesResponse.json()) as {
+          defaultSiteId: string | null;
+          operatingSiteIds: string[];
+        };
+        setUserSiteIds(new Set(assigned.operatingSiteIds));
+        setUserDefaultSiteId(assigned.defaultSiteId);
+      },
+    );
     setOverrideEffects(
       new Map(loaded.overrides.map((override) => [override.permissionId, override.effect])),
     );
@@ -378,6 +392,23 @@ export function UsersAdminPage() {
       return;
     }
     showToast('Roles actualizados.');
+    await loadDetail(detail.id);
+  }
+
+  async function saveSites() {
+    if (!detail) return;
+    const response = await apiRequest(`/api/v1/users/${detail.id}/sites`, {
+      body: JSON.stringify({
+        defaultSiteId: userDefaultSiteId,
+        operatingSiteIds: [...userSiteIds],
+      }),
+      method: 'PUT',
+    });
+    if (!response.ok) {
+      setMessage(await errorMessage(response));
+      return;
+    }
+    showToast('Ciudades actualizadas. La persona las ve al volver a cargar la página.');
     await loadDetail(detail.id);
   }
 
@@ -864,6 +895,58 @@ export function UsersAdminPage() {
                         pendingLabel="Guardando…"
                       >
                         Guardar roles
+                      </ActionButton>
+                    ) : null}
+                  </article>
+
+                  <article className="operation-card">
+                    <h3 className="font-semibold text-forest">Ciudades</h3>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {detail.roles.some((role) => role.grantsAllSites)
+                        ? 'Su rol ve todas las ciudades; esto define con cuál entra.'
+                        : 'Las ciudades que ve en el selector de la barra. Sin ninguna, no entra a los datos.'}
+                    </p>
+                    <div className="mt-3 grid gap-2">
+                      {sites.map((site) => (
+                        <div className="flex items-center gap-3 text-sm" key={site.id}>
+                          <label className="flex items-center gap-2">
+                            <input
+                              checked={userSiteIds.has(site.id)}
+                              disabled={!canResetPassword}
+                              onChange={(event) =>
+                                setUserSiteIds((current) => {
+                                  const next = new Set(current);
+                                  if (event.target.checked) next.add(site.id);
+                                  else next.delete(site.id);
+                                  return next;
+                                })
+                              }
+                              type="checkbox"
+                            />
+                            {site.displayName}
+                          </label>
+                          {userSiteIds.has(site.id) ? (
+                            <label className="flex items-center gap-1 text-xs text-ink-muted">
+                              <input
+                                checked={userDefaultSiteId === site.id}
+                                disabled={!canResetPassword}
+                                name="userDefaultSite"
+                                onChange={() => setUserDefaultSiteId(site.id)}
+                                type="radio"
+                              />
+                              Entra con esta
+                            </label>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                    {canResetPassword ? (
+                      <ActionButton
+                        className="button button-secondary mt-3"
+                        onClick={saveSites}
+                        pendingLabel="Guardando…"
+                      >
+                        Guardar ciudades
                       </ActionButton>
                     ) : null}
                   </article>

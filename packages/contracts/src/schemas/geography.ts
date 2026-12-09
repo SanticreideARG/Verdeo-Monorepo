@@ -141,3 +141,14 @@ export const ScopeResponseSchema = z.object({
 
 export type ScopeSite = z.infer<typeof ScopeSiteSchema>;
 export type ScopeResponse = z.infer<typeof ScopeResponseSchema>;
+
+/** Las ciudades de una persona, en Usuarios (2026-12-08). */
+export const UserSitesSchema = z.object({
+  defaultSiteId: UuidSchema.nullable(),
+  operatingSiteIds: z.array(UuidSchema),
+});
+export const UserSitesUpdateRequestSchema = z.object({
+  defaultSiteId: UuidSchema.nullable().optional(),
+  operatingSiteIds: z.array(UuidSchema).max(50),
+});
+export type UserSites = z.infer<typeof UserSitesSchema>;

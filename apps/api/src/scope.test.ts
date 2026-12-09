@@ -260,6 +260,31 @@ describe('Operating scope selection', () => {
     expect(response.status).toBe(200);
     expect(listCustomers).toHaveBeenCalled();
   });
+
+  /*
+   * 2026-12-08: un operador sin ninguna ciudad asignada tenía "default" null, que es la vista de
+   * todas las ciudades. Veía los datos de todas, sin selector.
+   */
+  it('una cuenta sin ciudad asignada ni vista global no ve los datos de todas', async () => {
+    const listCustomers = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
+    const { app } = scopedApp(
+      ['customers.read'],
+      { canSelectGlobal: false, defaultSiteId: null, sites: [] },
+      listCustomers,
+    );
+
+    const sinCabecera = await app.request('/api/v1/customers', { headers: sessionCookie });
+    const conGlobal = await app.request('/api/v1/customers', {
+      headers: { ...sessionCookie, [SITE_SCOPE_HEADER]: 'global' },
+    });
+
+    expect(sinCabecera.status).toBe(403);
+    expect(conGlobal.status).toBe(403);
+    expect(((await sinCabecera.json()) as { error: { message: string } }).error.message).toContain(
+      'ninguna ciudad asignada',
+    );
+    expect(listCustomers).not.toHaveBeenCalled();
+  });
 });
 
 describe('Scope reaches the data layer', () => {

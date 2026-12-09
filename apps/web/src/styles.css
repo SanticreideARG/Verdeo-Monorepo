@@ -15014,3 +15014,10 @@ body:has(.modal-backdrop) .assistant-launcher.is-operator.is-saying {
     top: 5rem;
   }
 }
+
+/* La barra sin ciudad asignada: se dice, en vez de esconder el selector (2026-12-08). */
+.dashboard-scope-missing strong {
+  color: var(--color-danger, #b42318);
+  font-size: 0.8rem;
+  font-weight: 700;
+}

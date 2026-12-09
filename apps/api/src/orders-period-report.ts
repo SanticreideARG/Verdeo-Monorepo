@@ -431,7 +431,11 @@ function buildSheet(title: string, report: PeriodReport, layout: Layout): WorkSh
 /** El libro: "Pedidos" (cinco columnas de días) y "Reparto" (una columna de variedad). */
 export function buildPeriodReportExcel(
   report: PeriodReport,
-  options: { cycleAlias: string | null },
+  options: {
+    cycleAlias: string | null;
+    /** Las planillas de cocina del período (2026-12-08), a continuación de las dos hojas. */
+    extraSheets?: readonly { name: string; sheet: WorkSheet }[];
+  },
 ): ArrayBuffer {
   const alias = options.cycleAlias ?? 'período';
   const book = XLSX.utils.book_new();
@@ -445,5 +449,8 @@ export function buildPeriodReportExcel(
     buildSheet(`Reparto — ${alias}`, report, deliveryLayout(report)),
     'Reparto',
   );
+  for (const extra of options.extraSheets ?? []) {
+    XLSX.utils.book_append_sheet(book, extra.sheet, extra.name);
+  }
   return XLSX.write(book, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
 }

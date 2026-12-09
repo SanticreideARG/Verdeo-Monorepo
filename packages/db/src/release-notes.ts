@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-08-ciudades-y-contabilidad',
+    body: `En Usuarios, cada persona tiene ahora "Ciudades": las que ve en el selector de la barra (pueden ser varias) y con cuál entra. Una cuenta sin ciudad ya no ve los datos de todas: ve "Sin ciudad asignada". "Estadísticas" pasa a llamarse Contabilidad y es para superusuarios. Los operadores entran al Panel de control, a lo suyo: ciudades, zonas, reparto, tags, cobros y apariencia. Y el Informe del período trae también las planillas de cocina, Conciliado y Producción.`,
+  },
+  {
     key: '2026-12-08-pedidos-en-modales',
     body: `"+ Nuevo pedido" se abre en una ventana encima de la lista, y "Editar" del menú ⋯ abre el pedido ya en edición, con el mapa del domicilio a la vista. Al elegir un cliente que ya pidió, el medio de pago y el origen se completan solos con los de su último pedido. "Nuevo cliente" y "Cargar otro pedido" ya no dejan la dirección del cliente anterior. El período se elige en un desplegable con los 8 más recientes. Y un correo que llegó sin pedido tiene "Crear cliente": abre el alta con los datos del correo.`,
   },

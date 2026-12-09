@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { PGlite } from '@electric-sql/pglite';
 import { initialPermissionCatalog } from '@verdeo/rbac';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -80,16 +80,18 @@ describe('applyRoleDefaults', () => {
     expect(permisos).toEqual([...ROLE_DEFAULT_PERMISSIONS.operador!].sort());
   });
 
-  it('no le da al operador la llave del Panel de control', async () => {
+  it('el operador entra al Panel de control, pero no a Contabilidad', async () => {
     const db = await baseConRoles();
 
     await applyRoleDefaults(db);
 
-    // La configuración general es de quien administra; ver zonas o métodos de pago para trabajar no
-    // alcanza para entrar al panel.
-    expect(await permisosDe(db, 'operador')).not.toContain('settings.access');
-    // Las estadísticas de ventas tampoco: son del dueño.
+    // Desde el 2026-12-08 entra al panel; adentro ve sólo lo que sus permisos alcanzan.
+    expect(await permisosDe(db, 'operador')).toContain('settings.access');
+    // Contabilidad (antes "Estadísticas") es de los superusuarios.
     expect(await permisosDe(db, 'operador')).not.toContain('stats.read');
+    // Lo que administra el sistema sigue afuera.
+    expect(await permisosDe(db, 'operador')).not.toContain('users.read');
+    expect(await permisosDe(db, 'operador')).not.toContain('audit.read');
   });
 
   it('no inventa un rol de repartidor', async () => {
@@ -134,5 +136,38 @@ describe('applyRoleDefaults', () => {
     expect(segunda).toEqual({ operador: 0 });
     // La concesión a mano es una decisión de la operación; correr esto no la revierte.
     expect(await permisosDe(db, 'operador')).toContain('audit.read');
+  });
+});
+
+/*
+ * 0091 (2026-12-08): en producción los permisos se conceden a mano, así que la migración deja
+ * Contabilidad sólo al superadmin aunque a otro rol se le haya dado, y abre el panel al operador.
+ */
+describe('migración 0091: Contabilidad y Panel de control', () => {
+  it('saca Contabilidad a todo rol que no es superadmin y le da el panel al operador', async () => {
+    const db = await baseConRoles();
+    const [stats] = await db
+      .select({ id: schema.permissions.id })
+      .from(schema.permissions)
+      .where(eq(schema.permissions.key, 'stats.read'));
+    for (const key of ['superadmin', 'operador']) {
+      const [role] = await db
+        .select({ id: schema.roles.id })
+        .from(schema.roles)
+        .where(eq(schema.roles.key, key));
+      await db.insert(schema.rolePermissions).values({ permissionId: stats!.id, roleId: role!.id });
+    }
+
+    const file = readFileSync(
+      join(migrationsFolder, '0091_contabilidad_y_panel_operador.sql'),
+      'utf8',
+    );
+    for (const statement of file.split('--> statement-breakpoint')) {
+      await db.execute(sql.raw(statement));
+    }
+
+    expect(await permisosDe(db, 'superadmin')).toContain('stats.read');
+    expect(await permisosDe(db, 'operador')).not.toContain('stats.read');
+    expect(await permisosDe(db, 'operador')).toContain('settings.access');
   });
 });

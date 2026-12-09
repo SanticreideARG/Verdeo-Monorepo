@@ -86,6 +86,8 @@ interface NavigationItem {
   // tab strip) rather than a single one. Mutually exclusive with `permission` in practice, but
   // both are checked if both are set.
   permissions?: readonly string[];
+  /** Se esconde si se tiene este permiso: la misma pantalla ya está a mano en otra entrada. */
+  unlessPermission?: string;
 }
 
 /**
@@ -96,7 +98,8 @@ const NAV_TIPS: Readonly<Record<string, string>> = {
   '/app': 'El inicio: novedades del equipo, alertas y lo que hay para hoy.',
   '/app/clientes': 'Fichas, domicilios, deuda y el historial de cada cliente.',
   '/app/cocina': 'Qué cocinar en el período, especiales, stock y planillas para cocina.',
-  '/app/estadisticas': 'Ventas, clientes y menús, período contra período.',
+  '/app/estadisticas': 'Contabilidad: ventas, cobros, ciudades y menús, período contra período.',
+  '/app/encuestas': 'Lo que contestaron los clientes en las encuestas.',
   '/app/etiquetas': 'Las etiquetas de platos y menús para imprimir.',
   '/app/ia/workbench': 'Hera: preguntale por los datos o pedile una tarea armada.',
   '/app/menus': 'Los períodos: fechas, cierre y el menú de cada semana.',
@@ -112,12 +115,22 @@ const navigationClusters: Array<{ items: NavigationItem[]; label: string }> = [
     items: [
       { href: '/app', icon: 'dashboard', label: 'Dashboard' },
       {
-        // Encuestas cuelga de acá: son las dos pantallas con las que se mira el conjunto, no una
-        // persona. La entrada aparece con cualquiera de los dos permisos.
+        /*
+         * "Contabilidad" (2026-12-08, antes "Estadísticas"): los números del negocio, sólo para
+         * superusuarios (`stats.read`). Encuestas cuelga de acá como pestaña; quien no tiene
+         * Contabilidad ve Encuestas como entrada propia, abajo.
+         */
         href: '/app/estadisticas',
         icon: 'stats',
-        label: 'Estadísticas',
-        permissions: ANALYSIS_TAB_PERMISSIONS,
+        label: 'Contabilidad',
+        permissions: ANALYSIS_TAB_PERMISSIONS.filter((permission) => permission === 'stats.read'),
+      },
+      {
+        href: '/app/encuestas',
+        icon: 'stats',
+        label: 'Encuestas',
+        permission: 'surveys.read',
+        unlessPermission: 'stats.read',
       },
     ],
   },
@@ -616,6 +629,8 @@ export function DashboardShell({
             if (item.permission && !profile.permissions.includes(item.permission)) return false;
             if (item.permissions && !item.permissions.some((p) => profile.permissions.includes(p)))
               return false;
+            if (item.unlessPermission && profile.permissions.includes(item.unlessPermission))
+              return false;
             return true;
           }),
         }))
@@ -909,6 +924,15 @@ export function DashboardShell({
                     ))}
                   </select>
                 </label>
+              ) : scope ? (
+                // Sin ciudad asignada (2026-12-08): el selector desaparecía sin decir por qué.
+                <span
+                  className="dashboard-scope dashboard-scope-missing"
+                  title="Pedile a un administrador que te asigne una ciudad en Panel de control → Usuarios."
+                >
+                  <span>Ciudad</span>
+                  <strong>Sin ciudad asignada</strong>
+                </span>
               ) : null}
               {profile.permissions.includes('chat.use') ? (
                 <ChatDock
