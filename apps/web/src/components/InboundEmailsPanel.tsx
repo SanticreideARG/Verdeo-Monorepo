@@ -157,9 +157,32 @@ export function InboundEmailsPanel({
       {expanded ? (
         <ul>
           {items.map((item) => (
-            <li key={item.id}>
-              <div>
-                <strong>{item.customerName ?? item.fromAddress}</strong>
+            /*
+             * Toda la fila abre el correo (2026-12-08): "Revisar" era un botón más entre tres y la
+             * fila entera es el blanco natural. El clic en Aprobar o Borrar no la abre: esos botones
+             * cortan el evento. Con teclado, el bloque de datos es un botón.
+             */
+            <li
+              className={opening === item.id ? 'is-opening' : undefined}
+              key={item.id}
+              onClick={() => {
+                if (opening === null) void open(item.id);
+              }}
+            >
+              <button
+                aria-label={`Revisar: ${item.customerName ?? item.fromAddress}`}
+                className="inbound-row-open"
+                disabled={opening !== null}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void open(item.id);
+                }}
+                type="button"
+              >
+                <strong>
+                  {item.customerName ?? item.fromAddress}
+                  {opening === item.id ? <small> · Abriendo…</small> : null}
+                </strong>
                 {/* Tipo, ciudad y repetido en un solo renglón: en el teléfono eran tres. */}
                 <span className="inbound-tags">
                   <span className="inbound-kind">{KIND_LABELS[item.status] ?? item.status}</span>
@@ -174,16 +197,9 @@ export function InboundEmailsPanel({
                 <small>
                   {formatMoment(item.receivedAt)} · {item.itemsSummary}
                 </small>
-              </div>
-              <div className="inbound-actions">
-                <button
-                  className="button button-secondary"
-                  disabled={opening !== null}
-                  onClick={() => void open(item.id)}
-                  type="button"
-                >
-                  {opening === item.id ? 'Abriendo…' : 'Revisar'}
-                </button>
+              </button>
+              {/* Dos lugares fijos: Aprobar y Borrar quedan en la misma columna en todas las filas. */}
+              <div className="inbound-actions" onClick={(event) => event.stopPropagation()}>
                 {item.status === 'pending' && !repeatOf.get(item.id) ? (
                   <button
                     className="button button-primary"
@@ -194,7 +210,9 @@ export function InboundEmailsPanel({
                   >
                     Aprobar
                   </button>
-                ) : null}
+                ) : (
+                  <span aria-hidden="true" className="inbound-actions-slot" />
+                )}
                 <button
                   className="button button-secondary is-danger"
                   disabled={opening !== null}

@@ -10186,8 +10186,41 @@ textarea.sr-only {
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  padding-top: 0.45rem;
+  padding: 0.55rem 0.6rem;
   border-top: 1px solid var(--db-border-soft);
+  border-radius: 0.6rem;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+/* Toda la fila abre el correo (2026-12-08): se atenúa al pasar el mouse para decirlo. */
+.inbound-panel li:hover,
+.inbound-panel li:focus-within {
+  background: color-mix(in srgb, var(--db-accent) 9%, transparent);
+}
+.inbound-panel li.is-opening {
+  opacity: 0.6;
+}
+.inbound-row-open {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.inbound-row-open:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 4px;
+  border-radius: 0.4rem;
+}
+.inbound-row-open strong small {
+  font-weight: 500;
 }
 .inbound-panel li > div {
   display: grid;
@@ -10198,10 +10231,19 @@ textarea.sr-only {
 .inbound-panel small {
   color: var(--db-muted);
 }
-/* Los botones no son la columna de datos: `li > div` los apilaba uno debajo del otro. */
+/*
+ * Aprobar y Borrar en dos columnas fijas (2026-12-08): con flex, la fila sin "Aprobar" corría
+ * "Borrar" y los botones no quedaban uno debajo del otro.
+ */
 .inbound-panel li > .inbound-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: 6.5rem 6.5rem;
+  gap: 0.4rem;
   overflow-wrap: normal;
+  cursor: default;
+}
+.inbound-panel li > .inbound-actions .button {
+  justify-content: center;
 }
 .inbound-panel-toggle {
   display: flex;
@@ -10241,8 +10283,8 @@ textarea.sr-only {
   }
   .inbound-panel li > .inbound-actions {
     display: grid;
-    grid-auto-columns: 1fr;
-    grid-auto-flow: column;
+    flex: 1 1 100%;
+    grid-template-columns: 1fr 1fr;
     gap: 0.4rem;
   }
   .inbound-actions .button {
