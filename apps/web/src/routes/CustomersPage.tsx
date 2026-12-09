@@ -1,7 +1,8 @@
 import { TagEditor } from '../components/TagPills.js';
 import { useTags } from '../lib/tags.js';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import type { CustomerPrefill } from '../lib/customerPrefill.js';
 
 import { AddressMap } from '../components/AddressMap.js';
 import { LocateOrderControl } from '../components/LocateAddress.js';
@@ -217,6 +218,48 @@ export function CustomersPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const createFormRef = useRef<HTMLFormElement>(null);
   const createDraft = useFormDraft(createFormRef, 'customer-create', showCreate);
+  /*
+   * "Crear cliente" desde un correo sin pedido (2026-12-08): llega en el estado de la navegación
+   * (nunca en la URL). Se abre el alta con esos datos; la zona la elige quien lo revisa.
+   */
+  const location = useLocation();
+  const prefillRef = useRef<CustomerPrefill | null>(
+    (location.state as { newCustomer?: CustomerPrefill } | null)?.newCustomer ?? null,
+  );
+  const canCreateNow = profile?.permissions.includes('customers.create') ?? false;
+  useEffect(() => {
+    if (!prefillRef.current || !canCreateNow) return;
+    setShowCreate(true);
+    void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    // Sólo al llegar: el estado se consume una vez.
+  }, [canCreateNow]);
+  useEffect(() => {
+    const prefill = prefillRef.current;
+    if (!showCreate || !prefill) return;
+    const timer = window.setTimeout(() => {
+      const form = createFormRef.current;
+      if (!form) return;
+      prefillRef.current = null;
+      createDraft.clear();
+      const set = (name: string, value: string | null) => {
+        const field = form.elements.namedItem(name);
+        if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+          field.value = value ?? '';
+        }
+      };
+      set('displayName', prefill.displayName);
+      set('email', prefill.email);
+      set('phone', prefill.phone);
+      set('writtenAddress', prefill.writtenAddress);
+      set('internalNotes', prefill.internalNotes);
+      form.dispatchEvent(new Event('input', { bubbles: true }));
+      setMessage(
+        `Datos del correo de ${prefill.displayName}. Revisalos, elegí la zona del domicilio y tocá "Crear ficha".`,
+      );
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [createDraft, showCreate]);
   const [importFile, setImportFile] = useState<File | null>(null);
   // Si los contactos de la planilla son clientes nuevos; si no, entran como cartera (2026-10-27).
   const [importAsNew, setImportAsNew] = useState(false);

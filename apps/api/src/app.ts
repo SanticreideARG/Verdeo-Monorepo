@@ -4914,7 +4914,38 @@ export function createApp(options: CreateAppOptions) {
         statusForCode(code),
       );
     }
-    const parsed = row.parsed as Parameters<typeof buildOrderImportPreview>[1];
+    const stored = row.parsed as Parameters<typeof buildOrderImportPreview>[1];
+    /*
+     * Las consultas leídas antes del 2026-12-08 no guardaban la dirección ni la ciudad: se vuelven a
+     * leer del cuerpo para poder dar de alta al cliente desde el correo. Sólo completa lo que falta.
+     */
+    const inquiriesMissingAddress = (stored.inquiries ?? []).some(
+      (inquiry) => inquiry.deliveryAddress === undefined,
+    );
+    // Con el encabezado que se le antepone al recibirlo: el lector lo necesita para separar el mail.
+    const reread = inquiriesMissingAddress
+      ? parseOrderEmails(
+          [
+            `From: ${row.fromAddress ?? ''}`,
+            `Subject: ${row.subject ?? ''}`,
+            '',
+            row.body ?? '',
+          ].join('\n'),
+        ).inquiries
+      : [];
+    const parsed = inquiriesMissingAddress
+      ? {
+          ...stored,
+          inquiries: (stored.inquiries ?? []).map((inquiry) => {
+            const again = reread.find((item) => item.rowNumber === inquiry.rowNumber);
+            return {
+              ...inquiry,
+              deliveryAddress: inquiry.deliveryAddress ?? again?.deliveryAddress ?? null,
+              locality: inquiry.locality ?? again?.locality ?? null,
+            };
+          }),
+        }
+      : stored;
     const preview =
       parsed.rows.length > 0 || (parsed.inquiries?.length ?? 0) > 0
         ? await buildOrderImportPreview(context, parsed)

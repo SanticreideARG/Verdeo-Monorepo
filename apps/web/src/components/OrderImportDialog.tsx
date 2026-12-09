@@ -2,6 +2,7 @@ import { isNoCharge } from '@verdeo/orders';
 import { useEffect, useState, type ChangeEvent } from 'react';
 
 import { apiRequest } from '../lib/api.js';
+import { customerFromInquiry, type CustomerPrefill } from '../lib/customerPrefill.js';
 import { DeliveryDayPicker, weekdayName } from './DeliveryDayPicker.js';
 import { heraSay } from './HeraLauncher.js';
 import { formatDay, formatDateTimeNumeric } from '../lib/dates.js';
@@ -81,7 +82,9 @@ interface ImportOutcome {
 
 interface Inquiry {
   customerName: string;
+  deliveryAddress?: string | null;
   email: string | null;
+  locality?: string | null;
   message: string;
   phone: string | null;
   receivedOn: string | null;
@@ -295,6 +298,7 @@ export function OrderImportDialog({
   canUseHera = false,
   inbound,
   onClose,
+  onCreateCustomer,
   onImported,
 }: {
   /**
@@ -316,6 +320,11 @@ export function OrderImportDialog({
    */
   inbound?: InboundEmailDetail | undefined;
   onClose: () => void;
+  /**
+   * Un correo sin pedido con los datos del cliente (2026-12-08): "Crear cliente" abre el alta de
+   * Clientes con esos datos. Sin esto —o sin permiso para crear clientes— no aparece.
+   */
+  onCreateCustomer?: ((prefill: CustomerPrefill) => void) | undefined;
   onImported: () => void;
 }) {
   const [mode, setMode] = useState<'email' | 'planilla'>('email');
@@ -1200,8 +1209,32 @@ export function OrderImportDialog({
                               Abrir WhatsApp
                             </a>
                           ) : null}
+                          {onCreateCustomer ? (
+                            <button
+                              className="button button-secondary"
+                              onClick={() => {
+                                onCreateCustomer(
+                                  customerFromInquiry(
+                                    inquiry,
+                                    inbound ? formatDateTimeNumeric(inbound.receivedAt) : undefined,
+                                  ),
+                                );
+                                onClose();
+                              }}
+                              type="button"
+                            >
+                              Crear cliente
+                            </button>
+                          ) : null}
                           {inquiry.email ? <small>{inquiry.email}</small> : null}
                         </div>
+                        {inquiry.deliveryAddress || inquiry.locality ? (
+                          <p className="order-import-note">
+                            {[inquiry.deliveryAddress, inquiry.locality]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        ) : null}
                         <InquiryReply
                           canUseHera={canUseHera}
                           inquiry={inquiry}

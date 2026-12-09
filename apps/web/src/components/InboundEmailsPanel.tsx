@@ -6,6 +6,7 @@ import { ConfirmDialog } from './ConfirmDialog.js';
 import { formatMoment } from '../lib/dates.js';
 import { errorMessage } from '../lib/operations.js';
 import { OrderImportDialog, type InboundEmailDetail } from './OrderImportDialog.js';
+import type { CustomerPrefill } from '../lib/customerPrefill.js';
 
 interface InboundSummary {
   customerName: string | null;
@@ -45,10 +46,13 @@ export function InboundEmailsPanel({
   canConfirm,
   canUseHera = false,
   onChanged,
+  onCreateCustomer,
 }: {
   canConfirm: boolean;
   canUseHera?: boolean;
   onChanged: () => void;
+  /** Dar de alta al cliente de un correo sin pedido (2026-12-08). */
+  onCreateCustomer?: ((prefill: CustomerPrefill) => void) | undefined;
 }) {
   const [items, setItems] = useState<InboundSummary[]>([]);
   const [detail, setDetail] = useState<InboundEmailDetail | null>(null);
@@ -211,6 +215,7 @@ export function InboundEmailsPanel({
           canUseHera={canUseHera}
           inbound={detail}
           onClose={() => setDetail(null)}
+          onCreateCustomer={onCreateCustomer}
           onImported={() => {
             void load();
             onChanged();

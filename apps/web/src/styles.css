@@ -14890,3 +14890,127 @@ body:has(.modal-backdrop) .assistant-launcher.is-operator.is-saying {
 .stats-report-note {
   margin: 1rem 0 0;
 }
+
+/* Pedidos: aire entre la barra de filtros y los avisos de abajo (2026-12-08). */
+.orders-page-header {
+  padding-bottom: 0.75rem;
+}
+
+/*
+ * Nuevo pedido en escritorio, en primer plano (2026-12-08). Debajo de los otros diálogos (60): un
+ * "¿Guardar igual?" o el aviso después de guardar se abren encima del formulario.
+ */
+.modal-backdrop.intake-modal {
+  z-index: 55;
+  padding: 1.5rem 1rem;
+}
+.intake-modal-panel {
+  width: min(78rem, 100%);
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 1rem;
+  background: var(--db-surface-solid, #ffffff);
+  box-shadow: 0 24px 60px rgb(9 20 16 / 35%);
+}
+.intake-modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 2rem;
+  border-bottom: 1px solid var(--db-border-soft, var(--db-border));
+  border-radius: 1rem 1rem 0 0;
+  background: var(--db-surface-solid, #ffffff);
+}
+.intake-modal-head h2 {
+  margin: 0;
+  color: var(--db-text, var(--color-forest));
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.intake-form.intake-form-modal {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0 0 1rem 1rem;
+  box-shadow: none;
+}
+
+/* Editar un pedido desde la lista, en un modal (2026-12-08): el mismo formulario que la ficha. */
+.order-edit-modal {
+  width: min(72rem, 100%);
+}
+.intake-modal-head small {
+  color: var(--db-muted, var(--color-ink-muted));
+  font-size: 0.8rem;
+}
+.order-edit-modal-form {
+  padding: 1.25rem 2rem 2rem;
+}
+.order-edit-modal-loading {
+  padding: 2rem;
+  color: var(--db-muted, var(--color-ink-muted));
+}
+
+/* En el teléfono, Nuevo pedido y Editar ocupan la pantalla entera (2026-12-08): menos scroll. */
+@media (max-width: 680px) {
+  .modal-backdrop.intake-modal {
+    padding: 0;
+  }
+  .intake-modal-panel {
+    width: 100%;
+    height: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .intake-modal-head {
+    padding: 0.75rem 1rem;
+    border-radius: 0;
+  }
+  .intake-form.intake-form-modal {
+    border-radius: 0;
+  }
+  .order-edit-modal-form {
+    padding: 1rem;
+  }
+}
+
+/* Nuevo pedido: el período en un desplegable (2026-12-08). */
+.intake-period-select {
+  max-width: 18rem;
+  margin-bottom: 1rem;
+}
+
+/* Editar un pedido: el mapa al lado de los campos; en el teléfono, arriba (2026-12-08). */
+.order-edit-layout {
+  display: grid;
+  gap: 1.25rem;
+}
+.order-edit-fields {
+  min-width: 0;
+}
+.order-edit-map .delivery-map-frame {
+  height: 220px;
+}
+@media (min-width: 900px) {
+  .order-edit-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 1fr);
+    align-items: start;
+    gap: 1.75rem;
+  }
+  .order-edit-map {
+    order: 2;
+    position: sticky;
+    top: 4.5rem;
+  }
+  .order-edit-map .delivery-map-frame {
+    height: 420px;
+  }
+  .order-edit-modal .order-edit-map {
+    top: 5rem;
+  }
+}

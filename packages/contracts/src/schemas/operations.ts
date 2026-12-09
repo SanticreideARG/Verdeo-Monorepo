@@ -1979,7 +1979,10 @@ export const OrderImportPreviewRowSchema = z.object({
 /** Un mensaje del formulario sin ninguna cantidad: una pregunta, no un pedido. */
 export const OrderImportInquirySchema = z.object({
   customerName: z.string(),
+  /** Del formulario (2026-12-08). Las consultas guardadas antes no lo tienen. */
+  deliveryAddress: z.string().nullable().optional(),
   email: z.string().nullable(),
+  locality: z.string().nullable().optional(),
   message: z.string(),
   phone: z.string().nullable(),
   receivedOn: z.string().nullable(),

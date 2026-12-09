@@ -192,6 +192,17 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Nuevo pedido y Editar en modales, cliente desde un correo (2026-12-08)
+
+- [x] **Nuevo pedido** se abre en un modal encima de la lista (antes, un formulario abajo de los avisos y paneles: había que bajar a buscarlo). En el teléfono, a pantalla completa. Cerrar no borra nada: el borrador queda. Escape cierra, salvo con la lista de clientes abierta; un clic afuera no.
+- [x] **Editar** desde el menú ⋯ de Pedidos abre el formulario de edición en un modal, ya abierto, sin ir a la ficha. El formulario pasó a `components/OrderEditForm.tsx` y lo usan la ficha y el modal (`OrderEditDialog`).
+- [x] Al editar, el **mapa** del domicilio está a la vista desde el principio: a la derecha y fijo al bajar en pantalla ancha, arriba de los campos en el teléfono.
+- [x] Al elegir un cliente, **medio de pago y origen** se completan con los de su último pedido, con la regla de la zona: sólo un campo vacío o uno completado solo para otro cliente. No se copia un "sin cargo" ni un pago dividido.
+- [x] **Limpieza del formulario**: "Nuevo cliente" y "Cambiar" dejaban la dirección y la zona del cliente anterior, y "Cargar otro pedido" vaciaba los campos pero no el domicilio (que es estado de React, no del formulario). Ahora hay dos funciones, `clearCustomerFields` y `clearIntakeForm`, que usan los cuatro botones.
+- [x] El **período** de Nuevo pedido, en un desplegable con los 8 más recientes (el último arriba; el elegido siempre está). Los botones de largo desparejo ocupaban dos renglones.
+- [x] **Correo sin pedido → cliente**: la consulta guarda la dirección y la ciudad del formulario (el "Ciudad :" del cuerpo, si el asunto no la trae). "Crear cliente" abre el alta de Clientes con nombre, teléfono, email, dirección y una nota del correo; la zona la elige quien revisa. Los datos viajan en el estado de la navegación, no en la URL. Las consultas que llegaron antes se vuelven a leer del cuerpo al abrirlas.
+- [x] Pedidos: un poco de aire entre la barra de filtros y los avisos.
+
 ## Nombre corto de las zonas y Reportes inteligentes (2026-12-05)
 
 - [x] Zonas con **nombre corto** para el equipo (migración `0090_zonas_nombre_corto`: `geographic_zones.short_name`, opcional). Pedido de Valle: que la Zona diga "SUR", "CENTRO", "NORTE" en vez de "Neuquén Sur". Se carga en Panel de control → Zonas, tocando la zona ("Nombre corto (opcional)"); vacío, se ve el completo. No se repite dentro de una ciudad.

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -31,7 +32,10 @@ import { ActionMenu } from '../components/ActionMenu.js';
 import { DispatchTodayBanner } from '../components/DispatchTodayBanner.js';
 import { DuplicateOrdersPanel } from '../components/DuplicateOrdersPanel.js';
 import { InboundEmailsPanel } from '../components/InboundEmailsPanel.js';
+import { OrderEditDialog } from '../components/OrderEditDialog.js';
+import { recentPeriods } from '../lib/recentPeriods.js';
 import { OrderImportDialog } from '../components/OrderImportDialog.js';
+import type { CustomerPrefill } from '../lib/customerPrefill.js';
 import {
   paymentMethodLabel,
   paymentOptionsWithSplit,
@@ -334,6 +338,9 @@ export function OrderIntakePage() {
   const autoZone = useRef('');
   /** Lo mismo para la franja horaria. */
   const autoSlot = useRef('');
+  /** Medio de pago y origen que se completaron solos con el último pedido (2026-12-08). */
+  const autoPayment = useRef('');
+  const autoSource = useRef('');
 
   const loadedOnce = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -372,6 +379,8 @@ export function OrderIntakePage() {
   const [stockVersion, setStockVersion] = useState(0);
   /** El pedido que se está mirando en la ficha. Es el de la lista: no se vuelve a pedir nada. */
   const [viewing, setViewing] = useState<OrderSummary | null>(null);
+  // "Editar" del menú ⋯: un modal encima de la lista, ya en edición (2026-12-08).
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   // La zona cuyo lote se está marcando: deshabilita todos los botones mientras corre, para que dos
   // clics seguidos no manden la misma tanda dos veces.
   // La zona elegida en la barra del pie para marcar lista.
@@ -718,6 +727,8 @@ export function OrderIntakePage() {
   }
 
   const publishedMenus = menus.filter((menu) => menu.status === 'PUBLISHED');
+  // Los períodos para elegir al cargar: los 8 más recientes, y el elegido aunque sea más viejo.
+  const intakePeriodChoices = recentPeriods(publishedMenus, selectedMenuId, 8);
   // Lo tildado que está a la vista: un filtro nuevo no deja tildes escondidos.
   const pickedOrders = orders.filter((order) => picked.has(order.id));
   const payingPartRow = payingPart
@@ -983,6 +994,59 @@ export function OrderIntakePage() {
   }
 
   /**
+   * Lo que vino del cliente elegido (2026-12-08): su domicilio, su último pedido y lo que se
+   * completó solo con él. Al pasar a "Nuevo cliente" o tocar "Cambiar" quedaba la dirección del
+   * anterior, y el pedido del cliente nuevo salía con ella. Lo escrito a mano no se toca.
+   */
+  function clearCustomerFields() {
+    setSelectedCustomer(null);
+    setLastOrder(null);
+    setDeliveryAddress('');
+    setDeliveryAddressLine2('');
+    setAddressZoneId('');
+    setAddressPoint(null);
+    setAddressHint('');
+    const autos: [string, { current: string }, ((hint: string) => void) | null][] = [
+      ['deliveryDayText', autoZone, setZoneHint],
+      ['deliveryTimeSlot', autoSlot, setSlotHint],
+      ['paymentExpectation', autoPayment, null],
+      ['source', autoSource, null],
+    ];
+    for (const [name, auto, setHint] of autos) {
+      const field = formRef.current?.elements.namedItem(name);
+      if (
+        auto.current &&
+        (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) &&
+        field.value === auto.current
+      ) {
+        field.value = '';
+      }
+      auto.current = '';
+      setHint?.('');
+    }
+  }
+
+  /** Vaciar todo el formulario: "Limpiar" y "Cargar otro pedido" (unificados el 2026-12-08). */
+  function clearIntakeForm() {
+    draft.clear();
+    clearCustomerFields();
+    setCustomerMode('search');
+    setCustomerQuery('');
+    setCustomerResults([]);
+    setNoChargeChosen(false);
+    setSplitChosen(false);
+    resetCart();
+    setFromStock(false);
+    setStockPicks(new Map());
+    setOtherDate(false);
+    setSelectedOfferingId('');
+    setSelectedDishes([]);
+    setUnits(1);
+    setPasteText('');
+    setMessage('');
+  }
+
+  /**
    * Completa el domicilio con el del cliente elegido.
    *
    * El principal activo si lo hay; si no, el primero activo. Sin domicilio cargado no pasa nada: el
@@ -1089,6 +1153,36 @@ export function OrderIntakePage() {
     };
     if (!deliveryChoices.zoneFromAddress) fill('deliveryDayText', autoZone, setZoneHint);
     fill('deliveryTimeSlot', autoSlot, setSlotHint);
+    /*
+     * Medio de pago y origen (2026-12-08): se copiaban a mano o con "Repetir". Se completan con los
+     * del último pedido al elegir el cliente, con la misma regla que la zona: sólo un campo vacío o
+     * uno que se completó solo para otro cliente. No se copia un "sin cargo" (es de aquel pedido) ni
+     * un valor que hoy no está entre las opciones (un pago dividido, un origen "web").
+     */
+    const last = items.find((order) => order.status !== 'CANCELLED');
+    const pick = (
+      name: 'paymentExpectation' | 'source',
+      value: string,
+      auto: { current: string },
+    ) => {
+      const field = formRef.current?.elements.namedItem(name);
+      if (!(field instanceof HTMLSelectElement)) return;
+      if (field.value && field.value !== auto.current) return;
+      const available = [...field.options].some(
+        (option) => !option.disabled && option.value === value,
+      );
+      auto.current = available ? value : '';
+      field.value = auto.current;
+    };
+    const payment = last ? paymentSelectValue(last.paymentExpectation, paymentMethods) : '';
+    pick(
+      'paymentExpectation',
+      payment && payment !== SPLIT_CHOICE && !isNoChargeChoice(payment, paymentMethods)
+        ? payment
+        : '',
+      autoPayment,
+    );
+    pick('source', last?.source ?? '', autoSource);
   }
 
   /*
@@ -1678,7 +1772,7 @@ export function OrderIntakePage() {
     else if (key === 'revert') setReverting(order);
     else if (key === 'delete') setDeleting(order);
     // Editar abre la ficha ya en edición (2026-10-28).
-    else if (key === 'edit') void navigate(`/app/pedidos/${order.id}?editar=1`);
+    else if (key === 'edit') setEditingOrderId(order.id);
     else setViewing(order);
   }
 
@@ -1739,10 +1833,16 @@ export function OrderIntakePage() {
     },
   ];
 
+  // Un correo sin pedido: su cliente se da de alta en Clientes, con los datos ya cargados.
+  const createCustomerFrom = permissions.includes('customers.create')
+    ? (prefill: CustomerPrefill) =>
+        void navigate('/app/clientes', { state: { newCustomer: prefill } })
+    : undefined;
+
   return (
     <DashboardShell profile={profile} onLogout={() => void logout()}>
       <section className="dashboard-panel">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+        <header className="orders-page-header flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="dashboard-kicker">Pedidos</p>
             <h1 className="text-2xl font-semibold text-forest">Pedidos</h1>
@@ -1880,6 +1980,7 @@ export function OrderIntakePage() {
             canConfirm={canConfirm}
             canUseHera={permissions.includes('ai.use')}
             onChanged={() => void loadData()}
+            onCreateCustomer={createCustomerFrom}
           />
         ) : null}
         {/* Los pedidos repetidos del período, para corregirlos. */}
@@ -1887,661 +1988,651 @@ export function OrderIntakePage() {
           <DuplicateOrdersPanel canDelete={canDelete} onChanged={() => void loadData()} />
         ) : null}
         {formOpen && permissions.includes('orders.create') ? (
-          <form
-            className="operation-card intake-form mt-6"
-            // El navegador no reporta: cortaba el envío y mostraba su globo sobre un campo que en
-            // este formulario suele estar fuera de la pantalla. Lo reporta createOrder.
-            noValidate
-            onSubmit={(event) => void createOrder(event)}
-            ref={formRef}
+          <IntakeFormFrame
+            busy={customerResults.length > 0}
+            modal
+            onClose={() => setFormOpen(false)}
           >
-            {draft.restored ? <DraftNotice onDiscard={draft.dismissNotice} /> : null}
-            {/* En pantalla ancha, quién pide y dónde va a la izquierda; qué pide y cómo paga a la
+            <form
+              className={`operation-card intake-form intake-form-modal`}
+              // El navegador no reporta: cortaba el envío y mostraba su globo sobre un campo que en
+              // este formulario suele estar fuera de la pantalla. Lo reporta createOrder.
+              noValidate
+              onSubmit={(event) => void createOrder(event)}
+              ref={formRef}
+            >
+              {draft.restored ? <DraftNotice onDiscard={draft.dismissNotice} /> : null}
+              {/* En pantalla ancha, quién pide y dónde va a la izquierda; qué pide y cómo paga a la
                 derecha (2026-10-27, reordenado el 2026-10-29). */}
-            <div className="intake-form-side">
-              {selectedMenu ? (
-                <details className="paste-message mb-4">
-                  <summary>Pegar el mensaje del cliente</summary>
-                  <textarea
-                    aria-label="Mensaje del cliente"
-                    onChange={(event) => setPasteText(event.target.value)}
-                    placeholder="Pegá acá el mensaje de WhatsApp: la IA propone el pedido y lo revisás antes de guardar."
-                    rows={3}
-                    value={pasteText}
-                  />
-                  <button
-                    className="button button-secondary"
-                    disabled={pasteBusy || pasteText.trim().length < 3}
-                    onClick={() => void fillFromMessage()}
-                    type="button"
-                  >
-                    {pasteBusy ? 'Leyendo el mensaje…' : 'Completar con el mensaje'}
-                  </button>
-                </details>
-              ) : null}
-              <fieldset className="intake-section">
-                <legend>Cliente</legend>
-                <div className="flex gap-2">
-                  <button
-                    className={`button ${customerMode === 'search' ? 'button-primary' : 'button-secondary'}`}
-                    onClick={() => setCustomerMode('search')}
-                    type="button"
-                  >
-                    Buscar cliente
-                  </button>
-                  <button
-                    className={`button ${customerMode === 'new' ? 'button-primary' : 'button-secondary'}`}
-                    onClick={() => {
-                      setCustomerMode('new');
-                      setSelectedCustomer(null);
-                    }}
-                    type="button"
-                  >
-                    Nuevo cliente
-                  </button>
-                </div>
+              <div className="intake-form-side">
+                {selectedMenu ? (
+                  <details className="paste-message mb-4">
+                    <summary>Pegar el mensaje del cliente</summary>
+                    <textarea
+                      aria-label="Mensaje del cliente"
+                      onChange={(event) => setPasteText(event.target.value)}
+                      placeholder="Pegá acá el mensaje de WhatsApp: la IA propone el pedido y lo revisás antes de guardar."
+                      rows={3}
+                      value={pasteText}
+                    />
+                    <button
+                      className="button button-secondary"
+                      disabled={pasteBusy || pasteText.trim().length < 3}
+                      onClick={() => void fillFromMessage()}
+                      type="button"
+                    >
+                      {pasteBusy ? 'Leyendo el mensaje…' : 'Completar con el mensaje'}
+                    </button>
+                  </details>
+                ) : null}
+                <fieldset className="intake-section">
+                  <legend>Cliente</legend>
+                  <div className="flex gap-2">
+                    <button
+                      className={`button ${customerMode === 'search' ? 'button-primary' : 'button-secondary'}`}
+                      onClick={() => setCustomerMode('search')}
+                      type="button"
+                    >
+                      Buscar cliente
+                    </button>
+                    <button
+                      className={`button ${customerMode === 'new' ? 'button-primary' : 'button-secondary'}`}
+                      onClick={() => {
+                        setCustomerMode('new');
+                        clearCustomerFields();
+                      }}
+                      type="button"
+                    >
+                      Nuevo cliente
+                    </button>
+                  </div>
 
-                {customerMode === 'search' ? (
-                  <div className="mt-3">
-                    {selectedCustomer ? (
-                      <>
-                        <p className="flex items-center gap-2 text-sm">
-                          <span className="status-chip">{selectedCustomer.displayName}</span>
-                          <button
-                            className="button button-secondary"
-                            onClick={() => {
-                              setSelectedCustomer(null);
-                              setLastOrder(null);
-                            }}
-                            type="button"
-                          >
-                            Cambiar
-                          </button>
-                        </p>
-                        {lastOrder ? (
-                          <div className="repeat-order">
-                            <p>
-                              <strong>Última vez</strong>: {orderItemsSummary(lastOrder.items)} ·{' '}
-                              {paymentMethodLabel(lastOrder.paymentExpectation, paymentMethods)}
-                            </p>
+                  {customerMode === 'search' ? (
+                    <div className="mt-3">
+                      {selectedCustomer ? (
+                        <>
+                          <p className="flex items-center gap-2 text-sm">
+                            <span className="status-chip">{selectedCustomer.displayName}</span>
                             <button
                               className="button button-secondary"
-                              onClick={repeatLastOrder}
+                              onClick={clearCustomerFields}
                               type="button"
                             >
-                              Repetir lo de la última vez
+                              Cambiar
                             </button>
-                          </div>
-                        ) : null}
-                      </>
-                    ) : (
-                      <>
-                        <div className="relative">
-                          <input
-                            autoComplete="off"
-                            onChange={(event) => setCustomerQuery(event.target.value)}
-                            // Flechas para recorrer, Enter para elegir. Enter acá nunca envía el
-                            // formulario: guardaría un pedido sin cliente a medio elegir.
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') {
-                                event.preventDefault();
-                                const customer = customerResults[customerActive];
-                                if (customer) chooseCustomer(customer);
-                              } else if (event.key === 'ArrowDown' && customerResults.length > 0) {
-                                event.preventDefault();
-                                setCustomerActive((current) =>
-                                  Math.min(current + 1, customerResults.length - 1),
-                                );
-                              } else if (event.key === 'ArrowUp' && customerResults.length > 0) {
-                                event.preventDefault();
-                                setCustomerActive((current) => Math.max(current - 1, 0));
-                              }
-                            }}
-                            placeholder="Empezá a escribir un nombre o teléfono…"
-                            value={customerQuery}
-                          />
-                          {customerSearching ? (
-                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-muted">
-                              Buscando…
-                            </span>
-                          ) : null}
-                        </div>
-                        {customerQuery.trim().length >= 2 &&
-                        !customerSearching &&
-                        customerResults.length === 0 ? (
-                          <p className="mt-2 text-sm text-ink-muted">
-                            Sin resultados para “{customerQuery.trim()}”.
                           </p>
-                        ) : null}
-                        {customerResults.length > 0 ? (
-                          <ul className="mt-2 grid gap-1">
-                            {customerResults.map((customer, index) => (
-                              <li key={customer.id}>
-                                <button
-                                  aria-selected={index === customerActive}
-                                  className={`customer-result w-full rounded-lg border border-forest/10 px-3 py-2 text-left text-sm hover:bg-forest/5${index === customerActive ? ' is-active' : ''}`}
-                                  onClick={() => chooseCustomer(customer)}
-                                  type="button"
-                                >
-                                  {customer.displayName}
-                                  {customer.phone ? ` · ${customer.phone}` : ''}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <div className="form-grid mt-3">
-                    <label className="field">
-                      Nombre
-                      <input name="newCustomerDisplayName" required />
-                    </label>
-                    <label className="field">
-                      Teléfono
-                      <input name="newCustomerPhone" />
-                    </label>
-                    {/* Nuevo de verdad o ya era cliente (2026-10-27): pinta el color de nuevo en el
-                    informe y decide a quién van las recomendaciones de la primera compra. */}
-                    <NewCustomerIsNewSwitch />
-                  </div>
-                )}
-              </fieldset>
-
-              {/*
-               * Dónde y cuándo va, al lado de quién pide (2026-10-29): la dirección sale del pedido
-               * anterior del cliente, así que se lee junto a él. En pantalla ancha la columna de la
-               * izquierda dejaba de quedar media vacía.
-               */}
-              <fieldset className="intake-section">
-                <legend>Entrega</legend>
-                <div className="intake-section-grid">
-                  {deliveryChoices.options.length > 1 && !otherDate ? (
-                    <div className="field field-wide">
-                      <DeliveryDayPicker
-                        onChange={setChosenDeliveryDate}
-                        options={deliveryChoices.options}
-                        value={deliveryDate}
-                      />
-                      {selectedMenu ? (
-                        <small className="field-hint">{selectedMenu.cycle.alias}</small>
-                      ) : null}
-                      <button
-                        className="locate-retry-open"
-                        onClick={() => {
-                          setCustomDeliveryDate(deliveryDate);
-                          setOtherDate(true);
-                        }}
-                        type="button"
-                      >
-                        Otra fecha
-                      </button>
-                    </div>
-                  ) : (
-                    /*
-                     * Un calendario, como al editar el pedido. Antes, con un solo día de reparto la fecha
-                     * era texto fijo en la computadora y no había forma de cambiarla al crear.
-                     */
-                    <label className="field">
-                      Entrega
-                      <DateInput
-                        onChange={(value) => {
-                          setCustomDeliveryDate(value);
-                          setOtherDate(true);
-                        }}
-                        value={otherDate ? customDeliveryDate : deliveryDate}
-                      />
-                      {selectedMenu ? (
-                        <small className="field-hint">
-                          {selectedMenu.cycle.alias}
-                          {deliveryChoices.options.length > 1 ? (
-                            <>
-                              {' · '}
+                          {lastOrder ? (
+                            <div className="repeat-order">
+                              <p>
+                                <strong>Última vez</strong>: {orderItemsSummary(lastOrder.items)} ·{' '}
+                                {paymentMethodLabel(lastOrder.paymentExpectation, paymentMethods)}
+                              </p>
                               <button
-                                className="locate-retry-open"
-                                onClick={() => setOtherDate(false)}
+                                className="button button-secondary"
+                                onClick={repeatLastOrder}
                                 type="button"
                               >
-                                Volver a los días de reparto
+                                Repetir lo de la última vez
                               </button>
-                            </>
+                            </div>
                           ) : null}
-                        </small>
-                      ) : null}
-                    </label>
-                  )}
-                  <label className="field field-wide">
-                    Dirección, línea 1
-                    <input
-                      minLength={4}
-                      name="deliveryAddress"
-                      onChange={(event) => setDeliveryAddress(event.target.value)}
-                      placeholder="Calle, número y ciudad"
-                      required
-                      value={deliveryAddress}
-                    />
-                    <small className="field-hint">
-                      {addressHint || 'Sólo calle, número y ciudad: es lo que se busca en el mapa.'}
-                    </small>
-                  </label>
-                  {/*
-                   * El domicilio del cliente en el mapa, si está ubicado (pedido 2026-11-07). Sólo
-                   * mientras la dirección sea ésa: si se escribe otra, el punto ya no corresponde.
-                   */}
-                  {addressPoint && selectedCustomer && addressPoint.address === deliveryAddress ? (
-                    <div className="field field-wide intake-address-map">
-                      <AddressMap
-                        label={addressPoint.address}
-                        latitude={addressPoint.latitude}
-                        longitude={addressPoint.longitude}
-                      />
+                        </>
+                      ) : (
+                        <>
+                          <div className="relative">
+                            <input
+                              autoComplete="off"
+                              onChange={(event) => setCustomerQuery(event.target.value)}
+                              // Flechas para recorrer, Enter para elegir. Enter acá nunca envía el
+                              // formulario: guardaría un pedido sin cliente a medio elegir.
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  const customer = customerResults[customerActive];
+                                  if (customer) chooseCustomer(customer);
+                                } else if (
+                                  event.key === 'ArrowDown' &&
+                                  customerResults.length > 0
+                                ) {
+                                  event.preventDefault();
+                                  setCustomerActive((current) =>
+                                    Math.min(current + 1, customerResults.length - 1),
+                                  );
+                                } else if (event.key === 'ArrowUp' && customerResults.length > 0) {
+                                  event.preventDefault();
+                                  setCustomerActive((current) => Math.max(current - 1, 0));
+                                }
+                              }}
+                              placeholder="Empezá a escribir un nombre o teléfono…"
+                              value={customerQuery}
+                            />
+                            {customerSearching ? (
+                              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-muted">
+                                Buscando…
+                              </span>
+                            ) : null}
+                          </div>
+                          {customerQuery.trim().length >= 2 &&
+                          !customerSearching &&
+                          customerResults.length === 0 ? (
+                            <p className="mt-2 text-sm text-ink-muted">
+                              Sin resultados para “{customerQuery.trim()}”.
+                            </p>
+                          ) : null}
+                          {customerResults.length > 0 ? (
+                            <ul className="mt-2 grid gap-1">
+                              {customerResults.map((customer, index) => (
+                                <li key={customer.id}>
+                                  <button
+                                    aria-selected={index === customerActive}
+                                    className={`customer-result w-full rounded-lg border border-forest/10 px-3 py-2 text-left text-sm hover:bg-forest/5${index === customerActive ? ' is-active' : ''}`}
+                                    onClick={() => chooseCustomer(customer)}
+                                    type="button"
+                                  >
+                                    {customer.displayName}
+                                    {customer.phone ? ` · ${customer.phone}` : ''}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </>
+                      )}
                     </div>
-                  ) : null}
-                  <label className="field field-wide">
-                    Dirección, línea 2
-                    <input
-                      maxLength={300}
-                      name="deliveryAddressLine2"
-                      onChange={(event) => setDeliveryAddressLine2(event.target.value)}
-                      placeholder="Piso, depto, timbre, barrio, detalles"
-                      value={deliveryAddressLine2}
-                    />
-                  </label>
-                  {zones.length > 1 ? (
+                  ) : (
+                    <div className="form-grid mt-3">
+                      <label className="field">
+                        Nombre
+                        <input name="newCustomerDisplayName" required />
+                      </label>
+                      <label className="field">
+                        Teléfono
+                        <input name="newCustomerPhone" />
+                      </label>
+                      {/* Nuevo de verdad o ya era cliente (2026-10-27): pinta el color de nuevo en el
+                    informe y decide a quién van las recomendaciones de la primera compra. */}
+                      <NewCustomerIsNewSwitch />
+                    </div>
+                  )}
+                </fieldset>
+
+                {/*
+                 * Dónde y cuándo va, al lado de quién pide (2026-10-29): la dirección sale del pedido
+                 * anterior del cliente, así que se lee junto a él. En pantalla ancha la columna de la
+                 * izquierda dejaba de quedar media vacía.
+                 */}
+                <fieldset className="intake-section">
+                  <legend>Entrega</legend>
+                  <div className="intake-section-grid">
+                    {deliveryChoices.options.length > 1 && !otherDate ? (
+                      <div className="field field-wide">
+                        <DeliveryDayPicker
+                          onChange={setChosenDeliveryDate}
+                          options={deliveryChoices.options}
+                          value={deliveryDate}
+                        />
+                        {selectedMenu ? (
+                          <small className="field-hint">{selectedMenu.cycle.alias}</small>
+                        ) : null}
+                        <button
+                          className="locate-retry-open"
+                          onClick={() => {
+                            setCustomDeliveryDate(deliveryDate);
+                            setOtherDate(true);
+                          }}
+                          type="button"
+                        >
+                          Otra fecha
+                        </button>
+                      </div>
+                    ) : (
+                      /*
+                       * Un calendario, como al editar el pedido. Antes, con un solo día de reparto la fecha
+                       * era texto fijo en la computadora y no había forma de cambiarla al crear.
+                       */
+                      <label className="field">
+                        Entrega
+                        <DateInput
+                          onChange={(value) => {
+                            setCustomDeliveryDate(value);
+                            setOtherDate(true);
+                          }}
+                          value={otherDate ? customDeliveryDate : deliveryDate}
+                        />
+                        {selectedMenu ? (
+                          <small className="field-hint">
+                            {selectedMenu.cycle.alias}
+                            {deliveryChoices.options.length > 1 ? (
+                              <>
+                                {' · '}
+                                <button
+                                  className="locate-retry-open"
+                                  onClick={() => setOtherDate(false)}
+                                  type="button"
+                                >
+                                  Volver a los días de reparto
+                                </button>
+                              </>
+                            ) : null}
+                          </small>
+                        ) : null}
+                      </label>
+                    )}
+                    <label className="field field-wide">
+                      Dirección, línea 1
+                      <input
+                        minLength={4}
+                        name="deliveryAddress"
+                        onChange={(event) => setDeliveryAddress(event.target.value)}
+                        placeholder="Calle, número y ciudad"
+                        required
+                        value={deliveryAddress}
+                      />
+                      <small className="field-hint">
+                        {addressHint ||
+                          'Sólo calle, número y ciudad: es lo que se busca en el mapa.'}
+                      </small>
+                    </label>
+                    {/*
+                     * El domicilio del cliente en el mapa, si está ubicado (pedido 2026-11-07). Sólo
+                     * mientras la dirección sea ésa: si se escribe otra, el punto ya no corresponde.
+                     */}
+                    {addressPoint &&
+                    selectedCustomer &&
+                    addressPoint.address === deliveryAddress ? (
+                      <div className="field field-wide intake-address-map">
+                        <AddressMap
+                          label={addressPoint.address}
+                          latitude={addressPoint.latitude}
+                          longitude={addressPoint.longitude}
+                        />
+                      </div>
+                    ) : null}
+                    <label className="field field-wide">
+                      Dirección, línea 2
+                      <input
+                        maxLength={300}
+                        name="deliveryAddressLine2"
+                        onChange={(event) => setDeliveryAddressLine2(event.target.value)}
+                        placeholder="Piso, depto, timbre, barrio, detalles"
+                        value={deliveryAddressLine2}
+                      />
+                    </label>
+                    {zones.length > 1 ? (
+                      <label className="field">
+                        Zona del domicilio
+                        <select
+                          onChange={(event) => {
+                            setAddressZoneId(event.target.value);
+                            fillZoneFromAddress(event.target.value);
+                          }}
+                          value={addressZoneId}
+                        >
+                          <option value="">Elegir zona</option>
+                          {zones.map((zone) => (
+                            <option key={zone.id} value={zone.id}>
+                              {zone.displayName}
+                            </option>
+                          ))}
+                        </select>
+                        <small className="field-hint">
+                          Si la dirección es nueva, queda en la ficha del cliente en esta zona.
+                        </small>
+                      </label>
+                    ) : null}
                     <label className="field">
-                      Zona del domicilio
-                      <select
-                        onChange={(event) => {
-                          setAddressZoneId(event.target.value);
-                          fillZoneFromAddress(event.target.value);
+                      {/* Se llamaba "Día de reparto"; se usa para anotar la zona que guía el armado. */}
+                      Zona
+                      <input
+                        maxLength={80}
+                        name="deliveryDayText"
+                        onInput={() => {
+                          autoZone.current = '';
+                          setZoneHint('');
                         }}
-                        value={addressZoneId}
+                        placeholder={
+                          deliveryChoices.zoneFromAddress ? 'La del domicilio' : 'Ej. Centro'
+                        }
+                      />
+                      {zoneHint ? <small className="field-hint">{zoneHint}</small> : null}
+                    </label>
+                    <label className="field">
+                      Franja horaria
+                      <input
+                        maxLength={80}
+                        name="deliveryTimeSlot"
+                        onInput={() => {
+                          autoSlot.current = '';
+                          setSlotHint('');
+                        }}
+                        placeholder="Ej. 9 a 12 hs"
+                      />
+                      {slotHint ? <small className="field-hint">{slotHint}</small> : null}
+                    </label>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div className="intake-form-main">
+                <fieldset className="intake-section">
+                  <legend>Pedido</legend>
+                  {/*
+                   * El período no se pregunta si hay uno solo publicado. Con varios, un desplegable
+                   * con los 8 más recientes, el último arriba (2026-12-08): los botones de largo
+                   * desparejo ("DIC 2", "NOVIEMBRE 1") ocupaban dos renglones y no se leía el orden.
+                   * El elegido siempre está, aunque sea más viejo.
+                   */}
+                  {publishedMenus.length > 1 ? (
+                    <label className="field intake-period-select">
+                      Período
+                      <select
+                        name="menuId"
+                        onChange={(event) => {
+                          setSelectedMenuId(event.target.value);
+                          setSelectedOfferingId('');
+                        }}
+                        required
+                        value={selectedMenuId}
                       >
-                        <option value="">Elegir zona</option>
-                        {zones.map((zone) => (
-                          <option key={zone.id} value={zone.id}>
-                            {zone.displayName}
+                        {intakePeriodChoices.map((menu) => (
+                          <option key={menu.id} value={menu.id}>
+                            {menu.cycle.alias}
                           </option>
                         ))}
                       </select>
-                      <small className="field-hint">
-                        Si la dirección es nueva, queda en la ficha del cliente en esta zona.
-                      </small>
                     </label>
-                  ) : null}
-                  <label className="field">
-                    {/* Se llamaba "Día de reparto"; se usa para anotar la zona que guía el armado. */}
-                    Zona
-                    <input
-                      maxLength={80}
-                      name="deliveryDayText"
-                      onInput={() => {
-                        autoZone.current = '';
-                        setZoneHint('');
-                      }}
-                      placeholder={
-                        deliveryChoices.zoneFromAddress ? 'La del domicilio' : 'Ej. Centro'
-                      }
-                    />
-                    {zoneHint ? <small className="field-hint">{zoneHint}</small> : null}
-                  </label>
-                  <label className="field">
-                    Franja horaria
-                    <input
-                      maxLength={80}
-                      name="deliveryTimeSlot"
-                      onInput={() => {
-                        autoSlot.current = '';
-                        setSlotHint('');
-                      }}
-                      placeholder="Ej. 9 a 12 hs"
-                    />
-                    {slotHint ? <small className="field-hint">{slotHint}</small> : null}
-                  </label>
-                </div>
-              </fieldset>
-            </div>
-
-            <div className="intake-form-main">
-              <fieldset className="intake-section">
-                <legend>Pedido</legend>
-                {/*
-                 * El período no se pregunta: hay uno abierto por vez, y elegirlo era confirmar lo único
-                 * posible. Con dos publicados a la vez se elige con botones y no con un desplegable: en
-                 * una columna angosta el desplegable cortaba el nombre ("NOVIEMBF") y no se leía cuál era
-                 * (2026-10-29).
-                 */}
-                {publishedMenus.length > 1 ? (
-                  <div aria-label="Período" className="intake-periods" role="radiogroup">
-                    {publishedMenus.map((menu) => (
-                      <label className="intake-period" key={menu.id}>
-                        <input
-                          checked={selectedMenuId === menu.id}
-                          name="menuId"
-                          onChange={() => {
-                            setSelectedMenuId(menu.id);
-                            setSelectedOfferingId('');
-                          }}
-                          required
-                          type="radio"
-                          value={menu.id}
-                        />
-                        <span>{menu.cycle.alias}</span>
-                      </label>
-                    ))}
-                  </div>
-                ) : (
-                  <input name="menuId" type="hidden" value={selectedMenuId} />
-                )}
-                <div className="intake-order-grid">
-                  <label className="field">
-                    Variedad
-                    <select
-                      name="offeringFamily"
-                      onChange={(event) => chooseIntakeFamily(event.target.value)}
-                      // Un pedido sólo con viandas del stock de períodos anteriores no lleva variedad.
-                      required={stockPicks.size === 0}
-                      value={selectedOffering?.familyName ?? ''}
-                    >
-                      <option value="">Seleccionar</option>
-                      {intakeFamilies.map((familyName) => (
-                        <option key={familyName} value={familyName}>
-                          {familyName}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    Tamaño
-                    {/* El precio va con el tamaño: depende de él y no de la variedad (ADR-030). */}
-                    <select
-                      disabled={!selectedOffering}
-                      name="offeringSize"
-                      onChange={(event) => chooseIntakeSize(event.target.value)}
-                      required={stockPicks.size === 0}
-                      value={selectedOffering?.variantName ?? ''}
-                    >
-                      <option value="">Seleccionar</option>
-                      {intakeSizes.map((size) => {
-                        const sized = findIntakeOffering(selectedOffering?.familyName ?? '', size);
-                        return (
-                          <option disabled={!sized} key={size} value={size}>
-                            {size}
-                            {sized
-                              ? ` · ${formatMoney(sized.unitPriceMinor, sized.currency)}`
-                              : ' · no disponible'}
+                  ) : (
+                    <input name="menuId" type="hidden" value={selectedMenuId} />
+                  )}
+                  <div className="intake-order-grid">
+                    <label className="field">
+                      Variedad
+                      <select
+                        name="offeringFamily"
+                        onChange={(event) => chooseIntakeFamily(event.target.value)}
+                        // Un pedido sólo con viandas del stock de períodos anteriores no lleva variedad.
+                        required={stockPicks.size === 0}
+                        value={selectedOffering?.familyName ?? ''}
+                      >
+                        <option value="">Seleccionar</option>
+                        {intakeFamilies.map((familyName) => (
+                          <option key={familyName} value={familyName}>
+                            {familyName}
                           </option>
-                        );
-                      })}
-                    </select>
-                  </label>
-                  {/* Lo que se envía: la oferta concreta, igual que antes de partir el desplegable. */}
-                  <input name="offeringId" type="hidden" value={selectedOfferingId} />
-                  <label className="field">
-                    Unidades
-                    <input
-                      min="1"
-                      name="quantityUnits"
-                      onChange={(event) => setUnits(Math.max(1, Number(event.target.value) || 1))}
-                      required
-                      type="number"
-                      value={units}
-                    />
-                  </label>
-                </div>
-                <div className="intake-section-grid">
-                  {permissions.some((permission) =>
-                    ['orders.create', 'production.read'].includes(permission),
-                  ) ? (
-                    <StockSaleOption
-                      checked={fromStock}
-                      cycleId={selectedMenu?.cycle.id ?? null}
-                      lotsCount={stockLots.reduce((sum, lot) => sum + lot.available, 0)}
-                      onChange={setFromStock}
-                    />
-                  ) : null}
-                  <StockLotsPicker
-                    menu={selectedMenu}
-                    onChange={setStockPicks}
-                    onLots={setStockLots}
-                    picks={stockPicks}
-                  />
-                </div>
-                {selectedOffering?.composable ? (
-                  <div className="field field-wide mt-4">
-                    Platos del Menú especial
-                    <IntuitivoDishPicker
-                      minDishes={selectedOffering.mealsPerUnit}
-                      offerings={selectedMenu?.offerings ?? []}
-                      onChange={setSelectedDishes}
-                      selected={selectedDishes}
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      Tamaño
+                      {/* El precio va con el tamaño: depende de él y no de la variedad (ADR-030). */}
+                      <select
+                        disabled={!selectedOffering}
+                        name="offeringSize"
+                        onChange={(event) => chooseIntakeSize(event.target.value)}
+                        required={stockPicks.size === 0}
+                        value={selectedOffering?.variantName ?? ''}
+                      >
+                        <option value="">Seleccionar</option>
+                        {intakeSizes.map((size) => {
+                          const sized = findIntakeOffering(
+                            selectedOffering?.familyName ?? '',
+                            size,
+                          );
+                          return (
+                            <option disabled={!sized} key={size} value={size}>
+                              {size}
+                              {sized
+                                ? ` · ${formatMoney(sized.unitPriceMinor, sized.currency)}`
+                                : ' · no disponible'}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </label>
+                    {/* Lo que se envía: la oferta concreta, igual que antes de partir el desplegable. */}
+                    <input name="offeringId" type="hidden" value={selectedOfferingId} />
+                    <label className="field">
+                      Unidades
+                      <input
+                        min="1"
+                        name="quantityUnits"
+                        onChange={(event) => setUnits(Math.max(1, Number(event.target.value) || 1))}
+                        required
+                        type="number"
+                        value={units}
+                      />
+                    </label>
+                  </div>
+                  <div className="intake-section-grid">
+                    {permissions.some((permission) =>
+                      ['orders.create', 'production.read'].includes(permission),
+                    ) ? (
+                      <StockSaleOption
+                        checked={fromStock}
+                        cycleId={selectedMenu?.cycle.id ?? null}
+                        lotsCount={stockLots.reduce((sum, lot) => sum + lot.available, 0)}
+                        onChange={setFromStock}
+                      />
+                    ) : null}
+                    <StockLotsPicker
+                      menu={selectedMenu}
+                      onChange={setStockPicks}
+                      onLots={setStockLots}
+                      picks={stockPicks}
                     />
                   </div>
-                ) : null}
+                  {selectedOffering?.composable ? (
+                    <div className="field field-wide mt-4">
+                      Platos del Menú especial
+                      <IntuitivoDishPicker
+                        minDishes={selectedOffering.mealsPerUnit}
+                        offerings={selectedMenu?.offerings ?? []}
+                        onChange={setSelectedDishes}
+                        selected={selectedDishes}
+                      />
+                    </div>
+                  ) : null}
 
-                {/*
-                 * El estado de la regla, al lado del botón y contando en vivo.
-                 *
-                 * El aviso de "elegí exactamente cinco" se dibuja arriba de todo el formulario, a
-                 * doscientas líneas de acá: en un teléfono, con la lista de platos abierta, apretar
-                 * "Registrar borrador" parecía no hacer nada porque el mensaje aparecía fuera de la
-                 * pantalla. Contar antes de apretar evita llegar a ese punto.
-                 */}
-                {selectedOffering?.composable ? (
-                  <p
-                    className={`intake-rule mt-3 ${
-                      selectedDishes.length >= selectedOffering.mealsPerUnit ? 'is-ready' : ''
-                    }`}
-                  >
-                    {selectedDishes.length >= selectedOffering.mealsPerUnit
-                      ? `${String(selectedDishes.length)} platos elegidos. Ya podés registrar el borrador.`
-                      : `Elegiste ${String(selectedDishes.length)} de ${String(
-                          selectedOffering.mealsPerUnit,
-                        )} platos.`}
-                  </p>
-                ) : null}
+                  {/*
+                   * El estado de la regla, al lado del botón y contando en vivo.
+                   *
+                   * El aviso de "elegí exactamente cinco" se dibuja arriba de todo el formulario, a
+                   * doscientas líneas de acá: en un teléfono, con la lista de platos abierta, apretar
+                   * "Registrar borrador" parecía no hacer nada porque el mensaje aparecía fuera de la
+                   * pantalla. Contar antes de apretar evita llegar a ese punto.
+                   */}
+                  {selectedOffering?.composable ? (
+                    <p
+                      className={`intake-rule mt-3 ${
+                        selectedDishes.length >= selectedOffering.mealsPerUnit ? 'is-ready' : ''
+                      }`}
+                    >
+                      {selectedDishes.length >= selectedOffering.mealsPerUnit
+                        ? `${String(selectedDishes.length)} platos elegidos. Ya podés registrar el borrador.`
+                        : `Elegiste ${String(selectedDishes.length)} de ${String(
+                            selectedOffering.mealsPerUnit,
+                          )} platos.`}
+                    </p>
+                  ) : null}
 
-                {/*
+                  {/*
                 Agregar otra variedad al mismo pedido.
               
                 Secundario y no primario: el pedido de una variedad sola es el caso normal y se
                 guarda sin pasar por acá. Un botón primario de más al lado del de guardar es una
                 invitación a apretar el equivocado.
               */}
-                <div className="intake-cart-add mt-3">
-                  <button className="button button-secondary" onClick={addToCart} type="button">
-                    + Agregar otra variedad
-                  </button>
+                  <div className="intake-cart-add mt-3">
+                    <button className="button button-secondary" onClick={addToCart} type="button">
+                      + Agregar otra variedad
+                    </button>
+                    {cart.length > 0 ? (
+                      <small>
+                        Lo que ya agregaste queda abajo; lo de arriba se suma al guardar.
+                      </small>
+                    ) : null}
+                  </div>
+
                   {cart.length > 0 ? (
-                    <small>Lo que ya agregaste queda abajo; lo de arriba se suma al guardar.</small>
+                    <ul className="intake-cart mt-3">
+                      {cart.map((line, index) => (
+                        // El índice como clave: la misma variedad puede ir dos veces en un pedido, así
+                        // que el id de la oferta no identifica el renglón.
+                        <li key={`${line.offeringId}-${String(index)}`}>
+                          <div>
+                            <strong>
+                              {line.label}
+                              {line.quantityUnits > 1 ? ` ×${String(line.quantityUnits)}` : ''}
+                            </strong>
+                            {line.selectedDishes.length > 0 ? (
+                              <small>{line.selectedDishes.map(dishLabel).join(' · ')}</small>
+                            ) : null}
+                          </div>
+                          <span>
+                            {formatMoney(line.unitPriceMinor * line.quantityUnits, line.currency)}
+                          </span>
+                          <button
+                            aria-label={`Quitar ${line.label}`}
+                            onClick={() =>
+                              setCart((current) =>
+                                current.filter((_, position) => position !== index),
+                              )
+                            }
+                            type="button"
+                          >
+                            ✕
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   ) : null}
-                </div>
+                </fieldset>
 
-                {cart.length > 0 ? (
-                  <ul className="intake-cart mt-3">
-                    {cart.map((line, index) => (
-                      // El índice como clave: la misma variedad puede ir dos veces en un pedido, así
-                      // que el id de la oferta no identifica el renglón.
-                      <li key={`${line.offeringId}-${String(index)}`}>
-                        <div>
-                          <strong>
-                            {line.label}
-                            {line.quantityUnits > 1 ? ` ×${String(line.quantityUnits)}` : ''}
-                          </strong>
-                          {line.selectedDishes.length > 0 ? (
-                            <small>{line.selectedDishes.map(dishLabel).join(' · ')}</small>
-                          ) : null}
-                        </div>
-                        <span>
-                          {formatMoney(line.unitPriceMinor * line.quantityUnits, line.currency)}
-                        </span>
-                        <button
-                          aria-label={`Quitar ${line.label}`}
-                          onClick={() =>
-                            setCart((current) =>
-                              current.filter((_, position) => position !== index),
-                            )
-                          }
-                          type="button"
+                <fieldset className="intake-section">
+                  <legend>Pago y origen</legend>
+                  <div className="intake-section-grid">
+                    <label className="field">
+                      Medio de pago
+                      {paymentMethods.length > 0 ? (
+                        <select
+                          defaultValue=""
+                          name="paymentExpectation"
+                          onChange={(event) => {
+                            setNoChargeChosen(isNoChargeChoice(event.target.value, paymentMethods));
+                            setSplitChosen(event.target.value === SPLIT_CHOICE);
+                          }}
+                          required
                         >
-                          ✕
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </fieldset>
-
-              <fieldset className="intake-section">
-                <legend>Pago y origen</legend>
-                <div className="intake-section-grid">
-                  <label className="field">
-                    Medio de pago
-                    {paymentMethods.length > 0 ? (
-                      <select
-                        defaultValue=""
-                        name="paymentExpectation"
-                        onChange={(event) => {
-                          setNoChargeChosen(isNoChargeChoice(event.target.value, paymentMethods));
-                          setSplitChosen(event.target.value === SPLIT_CHOICE);
-                        }}
-                        required
-                      >
+                          <option disabled value="">
+                            Seleccionar
+                          </option>
+                          {paymentMethods.map((method) => (
+                            <option key={method.code} value={method.displayName}>
+                              {method.displayName}
+                            </option>
+                          ))}
+                          <option value={SPLIT_CHOICE}>
+                            Dividido: {defaultSplitMethods(paymentMethods).join(' + ')}
+                          </option>
+                        </select>
+                      ) : (
+                        <input name="paymentExpectation" placeholder="Transferencia" required />
+                      )}
+                    </label>
+                    {noChargeChosen ? (
+                      <label className="field">
+                        Motivo (va en las notas)
+                        <input name="noChargeReason" placeholder="Prueba, regalo, compensación…" />
+                      </label>
+                    ) : null}
+                    {splitChosen ? (
+                      <label className="field">
+                        En {defaultSplitMethods(paymentMethods)[0].toLowerCase()} (el resto, en{' '}
+                        {defaultSplitMethods(paymentMethods)[1].toLowerCase()})
+                        <input
+                          inputMode="decimal"
+                          name="splitCashAmount"
+                          placeholder="Ej. 10000"
+                          required
+                        />
+                      </label>
+                    ) : null}
+                    <label className="field">
+                      Origen
+                      {/*
+                       * Sin opción por defecto, igual que "Medio de pago" acá al lado. "Manual" era la
+                       * primera y la preseleccionada, así que nadie la cambiaba nunca: los 230 pedidos
+                       * cargados decían "Manual" y el campo no informaba absolutamente nada. Obligar a
+                       * elegir es lo que lo vuelve un dato.
+                       */}
+                      <select defaultValue="" name="source" required>
                         <option disabled value="">
                           Seleccionar
                         </option>
-                        {paymentMethods.map((method) => (
-                          <option key={method.code} value={method.displayName}>
-                            {method.displayName}
-                          </option>
-                        ))}
-                        <option value={SPLIT_CHOICE}>
-                          Dividido: {defaultSplitMethods(paymentMethods).join(' + ')}
-                        </option>
+                        <option value="whatsapp">WhatsApp</option>
+                        <option value="phone">Teléfono</option>
+                        <option value="instagram">Instagram</option>
+                        <option value="facebook">Facebook</option>
+                        <option value="email">Email</option>
+                        <option value="referral">Recomendación</option>
                       </select>
-                    ) : (
-                      <input name="paymentExpectation" placeholder="Transferencia" required />
-                    )}
-                  </label>
-                  {noChargeChosen ? (
-                    <label className="field">
-                      Motivo (va en las notas)
-                      <input name="noChargeReason" placeholder="Prueba, regalo, compensación…" />
                     </label>
-                  ) : null}
-                  {splitChosen ? (
-                    <label className="field">
-                      En {defaultSplitMethods(paymentMethods)[0].toLowerCase()} (el resto, en{' '}
-                      {defaultSplitMethods(paymentMethods)[1].toLowerCase()})
-                      <input
-                        inputMode="decimal"
-                        name="splitCashAmount"
-                        placeholder="Ej. 10000"
-                        required
-                      />
-                    </label>
-                  ) : null}
-                  <label className="field">
-                    Origen
-                    {/*
-                     * Sin opción por defecto, igual que "Medio de pago" acá al lado. "Manual" era la
-                     * primera y la preseleccionada, así que nadie la cambiaba nunca: los 230 pedidos
-                     * cargados decían "Manual" y el campo no informaba absolutamente nada. Obligar a
-                     * elegir es lo que lo vuelve un dato.
-                     */}
-                    <select defaultValue="" name="source" required>
-                      <option disabled value="">
-                        Seleccionar
-                      </option>
-                      <option value="whatsapp">WhatsApp</option>
-                      <option value="phone">Teléfono</option>
-                      <option value="instagram">Instagram</option>
-                      <option value="facebook">Facebook</option>
-                      <option value="email">Email</option>
-                      <option value="referral">Recomendación</option>
-                    </select>
-                  </label>
-                  {dietaryInstructionsEnabled ? (
-                    <label className="field field-wide">
-                      Comentario para la cocina
-                      <textarea
-                        maxLength={200}
-                        name="dietaryInstructions"
-                        placeholder="Una sola nota para este pedido"
-                        rows={2}
-                      />
-                    </label>
-                  ) : null}
-                </div>
-              </fieldset>
+                    {dietaryInstructionsEnabled ? (
+                      <label className="field field-wide">
+                        Comentario para la cocina
+                        <textarea
+                          maxLength={200}
+                          name="dietaryInstructions"
+                          placeholder="Una sola nota para este pedido"
+                          rows={2}
+                        />
+                      </label>
+                    ) : null}
+                  </div>
+                </fieldset>
 
-              {/* El mismo mensaje que arriba, acá abajo, donde está el dedo cuando algo falla. */}
-              {message ? (
-                <p className="intake-rule intake-rule-alert mt-3" role="alert">
-                  {message}
-                </p>
-              ) : null}
-            </div>
+                {/* El mismo mensaje que arriba, acá abajo, donde está el dedo cuando algo falla. */}
+                {message ? (
+                  <p className="intake-rule intake-rule-alert mt-3" role="alert">
+                    {message}
+                  </p>
+                ) : null}
+              </div>
 
-            {/* En el teléfono queda fija abajo: el formulario es largo y, después de elegir los
+              {/* En el teléfono queda fija abajo: el formulario es largo y, después de elegir los
                 cinco platos de un Intuitivo, guardar quedaba a varias pantallas de distancia. El
                 total va acá por lo mismo — era el otro dato que había que ir a buscar. */}
-            <div className="form-actions form-actions-sticky mt-4">
-              {/* El total del pedido entero: lo agregado más lo que está elegido arriba. */}
-              {noChargeChosen ? (
-                <p className="form-actions-total">
-                  Total <strong>{formatMoney(0, cartCurrency)}</strong> · sin pago
-                </p>
-              ) : totalMinor > 0 ? (
-                <p className="form-actions-total">
-                  Total <strong>{formatMoney(totalMinor, cartCurrency)}</strong>
-                </p>
-              ) : null}
-              {canConfirm ? (
-                <>
-                  <button className="button button-primary" type="submit" value="confirm">
-                    Guardar y confirmar
+              <div className="form-actions form-actions-sticky mt-4">
+                {/* El total del pedido entero: lo agregado más lo que está elegido arriba. */}
+                {noChargeChosen ? (
+                  <p className="form-actions-total">
+                    Total <strong>{formatMoney(0, cartCurrency)}</strong> · sin pago
+                  </p>
+                ) : totalMinor > 0 ? (
+                  <p className="form-actions-total">
+                    Total <strong>{formatMoney(totalMinor, cartCurrency)}</strong>
+                  </p>
+                ) : null}
+                {canConfirm ? (
+                  <>
+                    <button className="button button-primary" type="submit" value="confirm">
+                      Guardar y confirmar
+                    </button>
+                    <button className="button button-secondary" type="submit" value="draft">
+                      Guardar como borrador
+                    </button>
+                  </>
+                ) : (
+                  <button className="button button-primary" type="submit" value="draft">
+                    Registrar borrador
                   </button>
-                  <button className="button button-secondary" type="submit" value="draft">
-                    Guardar como borrador
-                  </button>
-                </>
-              ) : (
-                <button className="button button-primary" type="submit" value="draft">
-                  Registrar borrador
+                )}
+                <button className="button button-secondary" onClick={clearIntakeForm} type="button">
+                  Limpiar
                 </button>
-              )}
-              <button
-                className="button button-secondary"
-                onClick={() => {
-                  draft.clear();
-                  setNoChargeChosen(false);
-                  setSplitChosen(false);
-                  resetCart();
-                  setSelectedCustomer(null);
-                  setDeliveryAddress('');
-                  setDeliveryAddressLine2('');
-                  setAddressZoneId('');
-                  setOtherDate(false);
-                  setAddressHint('');
-                  setZoneHint('');
-                  autoZone.current = '';
-                  setSlotHint('');
-                  autoSlot.current = '';
-                  setCustomerQuery('');
-                  setCustomerResults([]);
-                  setSelectedOfferingId('');
-                  setSelectedDishes([]);
-                  setUnits(1);
-                }}
-                type="button"
-              >
-                Limpiar
-              </button>
-            </div>
-          </form>
+              </div>
+            </form>
+          </IntakeFormFrame>
         ) : null}
 
         {/*
@@ -3013,16 +3104,9 @@ export function OrderIntakePage() {
           newLabel="Cargar otro pedido"
           onKeep={() => setSavedNumber(null)}
           onNew={() => {
-            // Vaciar de verdad: el formulario, lo elegido y el cliente. Lo guardado no se pierde,
-            // ya está en la base.
-            formRef.current?.reset();
-            setSelectedCustomer(null);
-            setCustomerResults([]);
-            setCustomerQuery('');
-            setSelectedOfferingId('');
-            setSelectedDishes([]);
-            setLastOrder(null);
-            setPasteText('');
+            // Vaciar de verdad: el formulario, lo elegido y el cliente —con su domicilio—. Lo
+            // guardado no se pierde, ya está en la base.
+            clearIntakeForm();
             setSavedNumber(null);
           }}
           title="Pedido registrado"
@@ -3040,6 +3124,16 @@ export function OrderIntakePage() {
         </AfterSaveDialog>
       ) : null}
 
+      {editingOrderId ? (
+        <OrderEditDialog
+          onClose={() => setEditingOrderId(null)}
+          onSaved={() => {
+            setEditingOrderId(null);
+            void loadData();
+          }}
+          orderId={editingOrderId}
+        />
+      ) : null}
       {viewing ? (
         <OrderDetailDialog
           onClose={() => setViewing(null)}
@@ -3050,6 +3144,7 @@ export function OrderIntakePage() {
       {importOpen ? (
         <OrderImportDialog
           onClose={() => setImportOpen(false)}
+          onCreateCustomer={createCustomerFrom}
           onImported={() => void loadData()}
         />
       ) : null}
@@ -3077,5 +3172,65 @@ function NewCustomerIsNewSwitch() {
       />
       Es cliente nuevo
     </label>
+  );
+}
+
+/**
+ * Nuevo pedido en escritorio, en un modal (2026-12-08).
+ *
+ * Abajo de la barra el formulario quedaba debajo de los avisos y los paneles: había que bajar hasta
+ * encontrarlo y volver a subir para ver la tabla. En primer plano se carga sin perder el lugar. En el
+ * teléfono sigue en la página. Cerrar no borra nada: el borrador del formulario lo guarda. No se
+ * cierra con un clic afuera, para no perder la carga por un clic de más; sí con Escape, salvo con la
+ * lista de clientes abierta (ahí Escape es de la lista).
+ */
+function IntakeFormFrame({
+  busy,
+  children,
+  modal,
+  onClose,
+}: {
+  busy: boolean;
+  children: ReactNode;
+  modal: boolean;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!modal) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !busy && !event.defaultPrevented) onClose();
+    }
+    document.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [busy, modal, onClose]);
+
+  if (!modal) return <>{children}</>;
+  return (
+    <div
+      aria-label="Nuevo pedido"
+      aria-modal="true"
+      className="modal-backdrop intake-modal"
+      role="dialog"
+    >
+      <div className="intake-modal-panel">
+        <header className="intake-modal-head">
+          <h2>Nuevo pedido</h2>
+          <button
+            aria-label="Cerrar"
+            className="button button-secondary"
+            onClick={onClose}
+            type="button"
+          >
+            Cerrar
+          </button>
+        </header>
+        {children}
+      </div>
+    </div>
   );
 }

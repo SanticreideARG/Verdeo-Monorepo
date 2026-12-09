@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-08-pedidos-en-modales',
+    body: `"+ Nuevo pedido" se abre en una ventana encima de la lista, y "Editar" del menú ⋯ abre el pedido ya en edición, con el mapa del domicilio a la vista. Al elegir un cliente que ya pidió, el medio de pago y el origen se completan solos con los de su último pedido. "Nuevo cliente" y "Cargar otro pedido" ya no dejan la dirección del cliente anterior. El período se elige en un desplegable con los 8 más recientes. Y un correo que llegó sin pedido tiene "Crear cliente": abre el alta con los datos del correo.`,
+  },
+  {
     key: '2026-12-05-zonas-cortas-y-reportes',
     body: `Las zonas pueden tener un nombre corto para el equipo: en Panel de control → Zonas, tocá la zona y completá "Nombre corto" (por ejemplo "SUR" para "Neuquén Sur"). Se ve en la columna Zona de Pedidos, las hojas de ruta, Por cobrar y Clientes; los clientes siguen viendo el nombre completo. Y en Estadísticas hay una pestaña nueva, "Reportes inteligentes": elegís qué mirar (ventas, cobros, ciudades, menú), el rango y la ciudad, y la IA cuenta en limpio lo que dicen los números del sistema.`,
   },

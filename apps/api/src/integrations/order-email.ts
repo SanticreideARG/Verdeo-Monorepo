@@ -30,7 +30,10 @@ import type { OrderImportItem, OrderImportRow } from './order-import.js';
 /** El mensaje de un cliente que no pidió nada: una pregunta, no un pedido. */
 export interface OrderInquiry {
   customerName: string;
+  /** La dirección y la ciudad del formulario (2026-12-08): para dar de alta al cliente desde acá. */
+  deliveryAddress?: string | null;
   email: string | null;
+  locality?: string | null;
   message: string;
   phone: string | null;
   receivedOn: string | null;
@@ -230,7 +233,10 @@ function parseBlock(block: string): ParsedBlock | null {
     email,
     items,
     // "Pedido online Capital Federal": la ciudad que dice el sitio, para que se vea si no coincide.
-    locality: field(block, /^Subject:\s*Pedido online\s+(.+)$/im),
+    // Si el asunto no la trae ("[your-subject]"), el campo "Ciudad :" del formulario (2026-12-08).
+    locality:
+      field(block, /^Subject:\s*Pedido online\s+(.+)$/im) ??
+      field(block, /^Ciudad[ \t]*:[ \t]*(.*)$/im),
     message,
     phone: phoneRaw,
     receivedOn: parseSpanishDate(field(block, /^(?:Date|Fecha):\s*(.+)$/im) ?? ''),
@@ -347,7 +353,9 @@ export function parseOrderEmails(text: string): ParsedOrderEmails {
       }
       inquiries.push({
         customerName: parsed.customerName,
+        deliveryAddress: parsed.deliveryAddress,
         email: parsed.email,
+        locality: parsed.locality,
         message: parsed.message ?? '',
         phone,
         receivedOn: parsed.receivedOn,

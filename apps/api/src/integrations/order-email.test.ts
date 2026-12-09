@@ -188,6 +188,31 @@ describe('parseOrderEmails', () => {
     ]);
   });
 
+  // 2026-12-08: un correo sin pedido trae los datos para dar de alta al cliente desde ahí.
+  it('la consulta guarda la dirección y la ciudad del formulario, aunque el asunto no la diga', () => {
+    const texto = [
+      'From: Lucía lucia@example.com',
+      'Subject: [your-subject]',
+      '',
+      'Teléfono de contacto: 2995550101',
+      'Dirección de entrega: Lainez 549',
+      'Ciudad : Neuquén',
+      '',
+      'Pedido',
+      'Menú Real 250 0',
+      'Menú Real 400 0',
+    ].join('\n');
+    const { inquiries, rows } = parseOrderEmails(texto);
+
+    expect(rows).toHaveLength(0);
+    expect(inquiries[0]).toMatchObject({
+      customerName: 'Lucía',
+      deliveryAddress: 'Lainez 549',
+      email: 'lucia@example.com',
+      locality: 'Neuquén',
+    });
+  });
+
   /*
    * Cuatro formas de escribir el mismo celular. Si salen distintas, cada una crea un cliente nuevo.
    */
