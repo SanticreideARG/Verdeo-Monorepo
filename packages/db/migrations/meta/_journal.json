@@ -638,6 +638,13 @@
       "when": 1796522022202,
       "tag": "0090_zonas_nombre_corto",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796774533138,
+      "tag": "0091_contabilidad_y_panel_operador",
+      "breakpoints": true
     }
   ]
 }
