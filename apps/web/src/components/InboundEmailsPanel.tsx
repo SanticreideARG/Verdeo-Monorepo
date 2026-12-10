@@ -200,6 +200,16 @@ export function InboundEmailsPanel({
               </button>
               {/* Dos lugares fijos: Aprobar y Borrar quedan en la misma columna en todas las filas. */}
               <div className="inbound-actions" onClick={(event) => event.stopPropagation()}>
+                {/* Vuelve (2026-12-10): la fila entera abre, pero sin el botón no se descubría. */}
+                <button
+                  className="button button-secondary"
+                  disabled={opening !== null}
+                  onClick={() => void open(item.id)}
+                  tabIndex={-1}
+                  type="button"
+                >
+                  {opening === item.id ? 'Abriendo…' : 'Revisar'}
+                </button>
                 {item.status === 'pending' && !repeatOf.get(item.id) ? (
                   <button
                     className="button button-primary"

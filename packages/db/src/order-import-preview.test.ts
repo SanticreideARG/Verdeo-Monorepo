@@ -439,3 +439,58 @@ describe('pedidos repetidos', () => {
     // El de Beto está cancelado: no cuenta como repetido.
   });
 });
+
+/*
+ * El 2026-12-10 un pedido nuevo de Neuquén firmado "Evelyn" quedó atado a la Evelyn de Mendoza, con
+ * su celular, sin que nadie la eligiera: el cliente se buscaba en todas las ciudades y el nombre
+ * solo alcanzaba. Ahora se busca en la ciudad del pedido; lo de otra ciudad queda como candidato.
+ */
+describe('previewOrderImport: el cliente es de la ciudad del pedido', () => {
+  const OTRA = 'a0000000-0000-4000-8000-000000000010';
+  const EVELYN = 'c0000000-0000-4000-8000-000000000010';
+  const EVELYN_LOCAL = 'c0000000-0000-4000-8000-000000000011';
+
+  beforeAll(async () => {
+    await client.exec(`
+      insert into operating_sites (id, slug, display_name, order_prefix)
+      values ('${OTRA}', 'otra', 'Mendoza', 'ZZM');
+      insert into customers (id, display_name, status) values
+        ('${EVELYN}', 'Evelyn', 'active'),
+        ('${EVELYN_LOCAL}', 'Evelyn Ruiz', 'active');
+      insert into customer_operating_sites (customer_id, operating_site_id) values
+        ('${EVELYN}', '${OTRA}'), ('${EVELYN_LOCAL}', '${SITE}');
+      insert into customer_identities (customer_id, type, value_normalized, value_display) values
+        ('${EVELYN}', 'whatsapp', '+5492615550199', '+54 9 261 555-0199');
+    `);
+  });
+
+  const enLaCiudad = async (row: ReturnType<typeof fila>) =>
+    (await operations.previewOrderImport([row], SITE)).matches[0]?.customerMatch;
+
+  it('no ata un pedido a la clienta de otra ciudad con el mismo nombre', async () => {
+    const match = await enLaCiudad(fila({ customerName: 'Evelyn', phone: '299 555 0100' }));
+
+    expect(match).toMatchObject({ customerId: null, kind: 'parecidos' });
+    expect(match?.candidates).toEqual([{ customerId: EVELYN, displayName: 'Evelyn (Mendoza)' }]);
+  });
+
+  it('el celular de una clienta de otra ciudad la ofrece, no la elige', async () => {
+    const match = await enLaCiudad(fila({ customerName: 'Eve', phone: '261 555 0199' }));
+
+    expect(match).toMatchObject({ customerId: null, kind: 'parecidos' });
+    expect(match?.candidates[0]?.customerId).toBe(EVELYN);
+  });
+
+  it('si el pedido trae un celular que no es el suyo, el nombre no alcanza para elegirla', async () => {
+    const match = await enLaCiudad(fila({ customerName: 'Evelyn Ruiz', phone: '299 555 0100' }));
+
+    expect(match).toMatchObject({ customerId: null, kind: 'parecidos' });
+    expect(match?.candidates.map((candidato) => candidato.customerId)).toContain(EVELYN_LOCAL);
+  });
+
+  it('nombre y apellido de la ciudad, sin celular ni correo, la eligen', async () => {
+    const match = await enLaCiudad(fila({ customerName: 'evelyn ruiz' }));
+
+    expect(match).toMatchObject({ customerId: EVELYN_LOCAL, kind: 'nombre' });
+  });
+});

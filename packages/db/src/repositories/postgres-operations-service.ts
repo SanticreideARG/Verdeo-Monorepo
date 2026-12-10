@@ -1776,6 +1776,53 @@ export class PostgresOperationsService {
         .toLocaleLowerCase('es-AR')
         .trim();
 
+    /*
+     * Los clientes de la ciudad del pedido (2026-12-10).
+     *
+     * Antes se buscaba en todas: un pedido nuevo de Neuquén firmado "Evelyn" quedó atado a la
+     * Evelyn de Mendoza, con su celular, y nadie lo eligió. Lo que coincide en otra ciudad no se
+     * elige solo: queda como candidato, con la ciudad al lado, para que una persona decida.
+     */
+    const delSitio = operatingSiteId
+      ? new Set(
+          (
+            await this.database
+              .select({ id: customerOperatingSites.customerId })
+              .from(customerOperatingSites)
+              .where(
+                and(
+                  eq(customerOperatingSites.operatingSiteId, operatingSiteId),
+                  eq(customerOperatingSites.status, 'active'),
+                ),
+              )
+          ).map((membership) => membership.id),
+        )
+      : null;
+    const enLaCiudad = (customerId: string) => delSitio === null || delSitio.has(customerId);
+    const ciudadesDe = new Map<string, string[]>();
+    if (delSitio !== null) {
+      for (const membership of await this.database
+        .select({
+          customerId: customerOperatingSites.customerId,
+          name: operatingSites.displayName,
+        })
+        .from(customerOperatingSites)
+        .innerJoin(operatingSites, eq(operatingSites.id, customerOperatingSites.operatingSiteId))
+        .where(eq(customerOperatingSites.status, 'active'))) {
+        ciudadesDe.set(membership.customerId, [
+          ...(ciudadesDe.get(membership.customerId) ?? []),
+          membership.name ?? '',
+        ]);
+      }
+    }
+    const conCiudad = (candidato: { customerId: string; displayName: string }) =>
+      enLaCiudad(candidato.customerId)
+        ? candidato
+        : {
+            ...candidato,
+            displayName: `${candidato.displayName} (${(ciudadesDe.get(candidato.customerId) ?? ['otra ciudad']).join(', ')})`,
+          };
+
     const coincidencias = rows.map((row) => {
       const clave = row.phone ? argentinePhoneKey(row.phone) : null;
       const porNumero = clave
@@ -1787,9 +1834,22 @@ export class PostgresOperationsService {
         : undefined;
 
       const nombreNormalizado = normalizar(row.customerName);
-      const exacto = todos.find(
+      const exactos = todos.filter(
         (candidato) => normalizar(candidato.displayName) === nombreNormalizado,
       );
+      /*
+       * El nombre solo elige al cliente cuando no deja dudas: uno solo con ese nombre en la ciudad,
+       * nombre y apellido, y sin un celular o correo en el pedido que diga otra cosa. "Evelyn" a
+       * secas, o un nombre repetido, queda como candidato.
+       */
+      const exactosEnLaCiudad = exactos.filter((candidato) => enLaCiudad(candidato.id));
+      const exacto =
+        exactosEnLaCiudad.length === 1 &&
+        nombreNormalizado.split(/\s+/).filter(Boolean).length >= 2 &&
+        !row.phone &&
+        !row.email
+          ? exactosEnLaCiudad[0]
+          : undefined;
       /*
        * Parecidos: las palabras de uno están todas en el otro, y el más corto tiene al menos dos.
        *
@@ -1808,7 +1868,7 @@ export class PostgresOperationsService {
       const parecidos = todos
         .filter((candidato) => {
           const otro = normalizar(candidato.displayName);
-          if (otro === nombreNormalizado) return false;
+          if (otro === nombreNormalizado) return candidato.id !== exacto?.id;
           const palabrasOtro = palabrasDe(otro);
           return (
             estaContenido(palabrasDelPedido, palabrasOtro) ||
@@ -1817,44 +1877,67 @@ export class PostgresOperationsService {
         })
         .slice(0, 5);
 
-      const customerMatch = porNumero
-        ? {
-            /*
-             * Si el correo apunta a OTRO cliente, queda como candidato: dos señales fuertes que
-             * discrepan son justo el caso en que una persona tiene que mirar, y callarlo sería
-             * elegir una de las dos sin decirlo.
-             */
-            candidates:
-              porCorreo && porCorreo.customerId !== porNumero.customerId
-                ? [{ customerId: porCorreo.customerId, displayName: porCorreo.displayName }]
-                : [],
-            customerId: porNumero.customerId,
-            displayName: porNumero.displayName,
-            kind: 'telefono' as const,
-          }
-        : porCorreo
+      // Lo que coincide por celular o correo en otra ciudad también es candidato, no elegido.
+      const porNumeroEnOtra =
+        porNumero && !enLaCiudad(porNumero.customerId) ? porNumero : undefined;
+      const porCorreoEnOtra =
+        porCorreo && !enLaCiudad(porCorreo.customerId) ? porCorreo : undefined;
+      const candidatosDeAfuera = [porNumeroEnOtra, porCorreoEnOtra]
+        .filter((item): item is NonNullable<typeof item> => item !== undefined)
+        .map((item) => ({ customerId: item.customerId, displayName: item.displayName }));
+      const customerMatch =
+        porNumero && !porNumeroEnOtra
           ? {
-              candidates: [],
-              customerId: porCorreo.customerId,
-              displayName: porCorreo.displayName,
-              kind: 'email' as const,
+              /*
+               * Si el correo apunta a OTRO cliente, queda como candidato: dos señales fuertes que
+               * discrepan son justo el caso en que una persona tiene que mirar, y callarlo sería
+               * elegir una de las dos sin decirlo.
+               */
+              candidates:
+                porCorreo && porCorreo.customerId !== porNumero.customerId
+                  ? [{ customerId: porCorreo.customerId, displayName: porCorreo.displayName }]
+                  : [],
+              customerId: porNumero.customerId,
+              displayName: porNumero.displayName,
+              kind: 'telefono' as const,
             }
-          : exacto
+          : porCorreo && !porCorreoEnOtra
             ? {
                 candidates: [],
-                customerId: exacto.id,
-                displayName: exacto.displayName,
-                kind: 'nombre' as const,
+                customerId: porCorreo.customerId,
+                displayName: porCorreo.displayName,
+                kind: 'email' as const,
               }
-            : {
-                candidates: parecidos.map((candidato) => ({
-                  customerId: candidato.id,
-                  displayName: candidato.displayName,
-                })),
-                customerId: null,
-                displayName: null,
-                kind: parecidos.length > 0 ? ('parecidos' as const) : ('nuevo' as const),
-              };
+            : exacto
+              ? {
+                  candidates: [],
+                  customerId: exacto.id,
+                  displayName: exacto.displayName,
+                  kind: 'nombre' as const,
+                }
+              : (() => {
+                  const candidates = [
+                    ...candidatosDeAfuera,
+                    ...parecidos.map((candidato) => ({
+                      customerId: candidato.id,
+                      displayName: candidato.displayName,
+                    })),
+                  ]
+                    .filter(
+                      (candidato, index, todosLosCandidatos) =>
+                        todosLosCandidatos.findIndex(
+                          (otro) => otro.customerId === candidato.customerId,
+                        ) === index,
+                    )
+                    .slice(0, 5)
+                    .map(conCiudad);
+                  return {
+                    candidates,
+                    customerId: null,
+                    displayName: null,
+                    kind: candidates.length > 0 ? ('parecidos' as const) : ('nuevo' as const),
+                  };
+                })();
 
       const itemMatches = row.items.map((item) =>
         (row.kind === 'email' ? matchEmailOffering : matchOffering)(

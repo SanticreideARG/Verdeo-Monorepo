@@ -192,6 +192,14 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Pedidos por correo: el cliente y la ciudad correctos (2026-12-10)
+
+- [x] **Incidente (Mendoza, 2026-12-10):** un pedido nuevo de Neuquén firmado "Evelyn" apareció en Mendoza, atado a la Evelyn de Mendoza y con su celular, con un precio que no era el de Mendoza. Dos causas:
+  - La vista previa buscaba el cliente **en todas las ciudades**, y el nombre exacto solo alcanzaba para elegirlo ("Evelyn" a secas). Ahora se busca en la ciudad del pedido. Lo que coincide en otra ciudad (por nombre, celular o correo) queda como candidato con la ciudad al lado ("Evelyn (Mendoza)"), sin elegirse. El nombre solo elige al cliente si es nombre y apellido, único en la ciudad, y el pedido no trae un celular o correo que no sea el suyo.
+  - La lista ubicaba cada correo por la ciudad del **asunto**, pero la vista previa sólo miraba el cuerpo: sin "Ciudad" en el cuerpo, el pedido iba a la ciudad elegida arriba. Ahora el asunto cuenta.
+- [x] **Vuelve "Revisar"** en la lista de pedidos por correo: la fila entera abre, pero sin el botón no se descubría ("me desapareció la opción de revisar"). Tres columnas fijas: Revisar, Aprobar, Borrar.
+- [ ] **El precio**: el pedido toma el precio del menú de la ciudad en la que se carga. Si Mendoza no tiene su menú abierto, `currentPublishedMenu` usa el general en silencio, con sus precios. Revisar con el pedido a la vista si fue eso, y si conviene avisarlo en la vista previa.
+
 ## Ciudades por persona, Contabilidad, Panel para operadores (2026-12-08)
 
 - [x] **Incidente: las cuentas de operador sin selector de ciudad.** `/api/v1/scope` les devolvía `{"canSelectGlobal":false,"defaultSiteId":null,"sites":[]}`: ninguna ciudad asignada y sin `sites.access_all`. Rastreo: ningún cambio desplegado ese día toca ciudades de cuentas ni permisos de roles (0089 crea tablas de cobros, 0090 agrega `short_name`; los seeds son ayuda y novedades; tampoco hay pantalla ni endpoint que cambie los permisos de un rol). Lo que sí cambia el alcance de una cuenta es su rol o sus excepciones desde Usuarios (`user.roles_updated`, `user.permission_overrides_updated` en Auditoría): una cuenta que veía todas por su rol y pasa a operador sin ciudad asignada queda así. Mitigación en producción: todas las cuentas con superusuario, temporalmente.

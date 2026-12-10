@@ -10237,7 +10237,7 @@ textarea.sr-only {
  */
 .inbound-panel li > .inbound-actions {
   display: grid;
-  grid-template-columns: 6.5rem 6.5rem;
+  grid-template-columns: repeat(3, 6.5rem);
   gap: 0.4rem;
   overflow-wrap: normal;
   cursor: default;
@@ -10284,7 +10284,7 @@ textarea.sr-only {
   .inbound-panel li > .inbound-actions {
     display: grid;
     flex: 1 1 100%;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 0.4rem;
   }
   .inbound-actions .button {

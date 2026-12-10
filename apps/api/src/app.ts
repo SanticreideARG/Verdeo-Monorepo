@@ -4366,6 +4366,8 @@ export function createApp(options: CreateAppOptions) {
       rows: readonly OrderImportRow[];
       unreadable?: number;
     },
+    /** La localidad del asunto de un correo ("Pedido online Neuquén"): pesa más que la ciudad de arriba. */
+    subjectHint: string | null = null,
   ) => {
     type SitePreview = {
       matches: readonly {
@@ -4431,16 +4433,26 @@ export function createApp(options: CreateAppOptions) {
     return OrderImportPreviewResponseSchema.parse({
       inquiries: parsed.inquiries ?? [],
       items: parsed.rows.map((row) => {
-        // Lo que dice el mail primero: un pedido de Córdoba es de Córdoba aunque arriba diga otra.
-        const fromMail = matchLocalityToSite(row.locality, siteOptions);
+        /*
+         * Lo que dice el mail primero: un pedido de Córdoba es de Córdoba aunque arriba diga otra.
+         *
+         * También el asunto (2026-12-10). La lista ya ubicaba cada correo por su asunto, pero la
+         * vista previa sólo miraba el cuerpo: un pedido de Neuquén sin "Ciudad" en el cuerpo, abierto
+         * con Mendoza elegida arriba, se cargaba en Mendoza.
+         */
+        const fromMail =
+          matchLocalityToSite(row.locality, siteOptions) ??
+          matchLocalityToSite(subjectHint, siteOptions);
         const operatingSiteId = fromMail ?? currentSite ?? onlySite;
         const preview =
           previewOf(operatingSiteId) ?? fallback ?? (sitePreviews[0]?.preview as SitePreview);
         const known = operatingSiteId !== null || fallback !== null;
         const match = preview.matches.find((item) => item.rowNumber === row.rowNumber);
         const localityNotice =
-          row.locality && !fromMail && scope.sites.length > 1
-            ? [`El correo dice «${row.locality}» y no sabemos qué ciudad es: revisala.`]
+          (row.locality ?? subjectHint) && !fromMail && scope.sites.length > 1
+            ? [
+                `El correo dice «${row.locality ?? subjectHint ?? ''}» y no sabemos qué ciudad es: revisala.`,
+              ]
             : [];
         /*
          * El medio de pago es uno de los configurados, nunca el texto como vino: "trasferencia"
@@ -5014,7 +5026,7 @@ export function createApp(options: CreateAppOptions) {
       : stored;
     const preview =
       parsed.rows.length > 0 || (parsed.inquiries?.length ?? 0) > 0
-        ? await buildOrderImportPreview(context, parsed)
+        ? await buildOrderImportPreview(context, parsed, subjectLocality(row.subject ?? ''))
         : null;
     return context.json(
       InboundEmailDetailSchema.parse({

@@ -85,7 +85,7 @@ describe('InboundEmailsPanel', () => {
     render(<InboundEmailsPanel canConfirm onChanged={vi.fn()} />);
 
     expect(await screen.findByText('Ana Prueba')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Revisar/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar' }));
 
     expect(await screen.findByText('Pedido por correo')).toBeTruthy();
     expect(screen.getByText('Correo original')).toBeTruthy();
@@ -114,7 +114,7 @@ describe('InboundEmailsPanel', () => {
     render(<InboundEmailsPanel canConfirm onChanged={vi.fn()} />);
 
     expect(await screen.findByText('Bea Consulta')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /^Revisar/ })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: 'Revisar' })).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: 'Aprobar' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Borrar' })).toHaveLength(3);
     expect(screen.getByText(/^Repetido del de las/)).toBeTruthy();
@@ -191,7 +191,7 @@ describe('InboundEmailsPanel', () => {
         return json(conCiudades);
       });
       render(<InboundEmailsPanel canConfirm={false} onChanged={vi.fn()} />);
-      fireEvent.click(await screen.findByRole('button', { name: /^Revisar/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Revisar' }));
 
       const aprobar = await screen.findByRole('button', { name: 'Aprobar como borrador' });
       fireEvent.click(aprobar);

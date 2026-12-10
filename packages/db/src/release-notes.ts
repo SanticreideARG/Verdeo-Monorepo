@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-10-correo-cliente-ciudad',
+    body: `Pedidos por correo: el cliente se busca en la ciudad del pedido. Si alguien con el mismo nombre, celular o correo es de otra ciudad, aparece como opción con su ciudad al lado, pero no se elige solo. La ciudad del asunto del correo también cuenta. Y vuelve el botón "Revisar".`,
+  },
+  {
     key: '2026-12-08-ciudades-y-contabilidad',
     body: `En Usuarios, cada persona tiene ahora "Ciudades": las que ve en el selector de la barra (pueden ser varias) y con cuál entra. Una cuenta sin ciudad ya no ve los datos de todas: ve "Sin ciudad asignada". "Estadísticas" pasa a llamarse Contabilidad y es para superusuarios. Los operadores entran al Panel de control, a lo suyo: ciudades, zonas, reparto, tags, cobros y apariencia. Y el Informe del período trae también las planillas de cocina, Conciliado y Producción.`,
   },
