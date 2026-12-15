@@ -1688,7 +1688,8 @@ export class PostgresOperationsService {
     }[],
     operatingSiteId?: string | null,
   ) {
-    const menu = await this.currentPublishedMenu(operatingSiteId ?? null);
+    const menu = await this.menuForOrders(operatingSiteId ?? null);
+    const periodNotice = await this.periodNotice(operatingSiteId ?? null);
     const ofertas = (menu?.offerings ?? []) as readonly {
       composable?: boolean;
       dishes?: readonly string[];
@@ -2143,6 +2144,7 @@ export class PostgresOperationsService {
         };
       }),
       menuId: menu?.id ?? null,
+      periodNotice,
       /*
        * Lo que se puede elegir a mano cuando una variedad no se reconoce.
        *
@@ -5682,6 +5684,87 @@ export class PostgresOperationsService {
       return null;
     }
     return menus.find((menu) => menu.operatingSiteId === null && isOpen(menu.cycle)) ?? null;
+  }
+
+  /**
+   * Los menús publicados de una ciudad, cada uno con las fechas que valen para ella.
+   *
+   * El de la ciudad si lo tiene para esa semana; si no, el general con las fechas de la ciudad.
+   * Es la misma regla que `currentPublishedMenu`, pero para todas las semanas: sirve para saber
+   * cuál viene y cuál cerró cuando no hay ninguno abierto.
+   */
+  private async publishedMenusForSite(operatingSiteId: string) {
+    const menus = await this.listMenus(true);
+    const siteDates = await this.allSiteDates();
+    const regional = menus.filter((menu) => menu.operatingSiteId === operatingSiteId);
+    const cyclesWithRegional = new Set(regional.map((menu) => menu.cycle.id));
+    const general = menus
+      .filter((menu) => menu.operatingSiteId === null && !cyclesWithRegional.has(menu.cycle.id))
+      .map((menu) => {
+        const { dates, ownDates } = withSiteDates(
+          menu.cycle.week,
+          siteDates.get(siteDatesKey(menu.cycle.id, operatingSiteId)),
+        );
+        return { ...menu, cycle: { ...menu.cycle, ...dates, ownDates } };
+      });
+    return [...regional, ...general];
+  }
+
+  /**
+   * El menú en el que entra un pedido que llega ahora (2026-12-14).
+   *
+   * El abierto; si la ciudad está entre un período y otro, el próximo ya publicado. Antes, en ese
+   * hueco, no había menú: Valle cerró DIC 2 el sábado y DIC 3 abrió el lunes, y en el medio Nuevo
+   * pedido no tenía variedades y los correos no se podían importar. Un pedido que llega con el
+   * período cerrado es del siguiente.
+   */
+  public async menuForOrders(operatingSiteId: string | null) {
+    const current = await this.currentPublishedMenu(operatingSiteId);
+    if (current || !operatingSiteId) return current;
+    return (await this.periodGap(operatingSiteId)).next;
+  }
+
+  /** Entre qué períodos está una ciudad que no tiene ninguno abierto: el último y el próximo. */
+  public async periodGap(operatingSiteId: string) {
+    const menus = await this.publishedMenusForSite(operatingSiteId);
+    const now = Date.now();
+    const next =
+      menus
+        .filter((menu) => menu.cycle.openAt.getTime() > now)
+        .sort((a, b) => a.cycle.openAt.getTime() - b.cycle.openAt.getTime())[0] ?? null;
+    const last =
+      menus
+        .filter((menu) => menu.cycle.closeAt.getTime() < now)
+        .sort((a, b) => b.cycle.closeAt.getTime() - a.cycle.closeAt.getTime())[0] ?? null;
+    return { last, next };
+  }
+
+  /**
+   * Lo que se le dice a quien carga un pedido cuando la ciudad no tiene período abierto: a cuál va,
+   * o que no hay a cuál y por qué. `null` si hay uno abierto.
+   */
+  public async periodNotice(operatingSiteId: string | null): Promise<string | null> {
+    if (!operatingSiteId || (await this.currentPublishedMenu(operatingSiteId))) return null;
+    const { last, next } = await this.periodGap(operatingSiteId);
+    const [site] = await this.database
+      .select({ name: operatingSites.displayName })
+      .from(operatingSites)
+      .where(eq(operatingSites.id, operatingSiteId))
+      .limit(1);
+    const city = site?.name ?? 'Esta ciudad';
+    const day = (date: Date) =>
+      date.toLocaleString('es-AR', {
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        month: 'numeric',
+        timeZone: 'America/Argentina/Buenos_Aires',
+        weekday: 'short',
+      });
+    const closed = last ? `${last.cycle.alias} cerró el ${day(last.cycle.closeAt)}` : null;
+    if (next)
+      return `${city} no tiene período abierto${closed ? ` (${closed})` : ''}: el pedido va a ${next.cycle.alias}, que abre el ${day(next.cycle.openAt)}.`;
+    return `${city} no tiene período abierto${closed ? `: ${closed}` : ''} y el próximo todavía no se publicó. Publicá el menú del próximo período, o dejá el correo pendiente hasta entonces.`;
   }
 
   // Shared by createMenu (a brand-new menu row) and updateMenu (an existing one, offerings/prices

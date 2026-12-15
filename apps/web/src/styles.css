@@ -15063,3 +15063,18 @@ body:has(.modal-backdrop) .assistant-launcher.is-operator.is-saying {
   font-size: 0.8rem;
   font-weight: 700;
 }
+/* Período sin variedades o ya cerrado, en Nuevo pedido (2026-12-14). */
+.intake-period-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--db-warning, #9a6700);
+  border-radius: 0.6rem;
+  color: var(--db-text);
+}
+.intake-period-notice p {
+  margin: 0;
+}

@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-14-entre-periodos',
+    body: `Cuando una ciudad cerró su período y el siguiente todavía no abrió, los pedidos por correo van al próximo período ya publicado, y el aviso dice cuál cerró y a cuál van. Si todavía no hay próximo, lo dice en vez de marcar cada variedad como "no está en el menú". En Nuevo pedido, un período sin variedades ofrece "Volver a cargar el menú".`,
+  },
+  {
     key: '2026-12-10-correo-cliente-ciudad',
     body: `Pedidos por correo: el cliente se busca en la ciudad del pedido. Si alguien con el mismo nombre, celular o correo es de otra ciudad, aparece como opción con su ciudad al lado, pero no se elige solo. La ciudad del asunto del correo también cuenta. Y vuelve el botón "Revisar".`,
   },

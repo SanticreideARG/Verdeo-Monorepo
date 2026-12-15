@@ -2344,6 +2344,39 @@ export function OrderIntakePage() {
                   ) : (
                     <input name="menuId" type="hidden" value={selectedMenuId} />
                   )}
+                  {/*
+                   * Un período sin variedades o ya cerrado se dice (2026-12-14). Antes el
+                   * desplegable de variedades quedaba vacío sin explicación: el 14/12 la pantalla
+                   * se había cargado antes de que DIC 3 tuviera su menú, y no se actualizaba sola.
+                   */}
+                  {selectedMenu && selectedMenu.offerings.length === 0 ? (
+                    <div className="intake-period-notice" role="status">
+                      <p>
+                        {selectedMenu.cycle.alias} todavía no tiene variedades. Si el menú se
+                        publicó recién, volvé a cargarlo.
+                      </p>
+                      <button
+                        className="button button-secondary"
+                        onClick={() => void loadData()}
+                        type="button"
+                      >
+                        Volver a cargar el menú
+                      </button>
+                    </div>
+                  ) : selectedMenu && Date.parse(selectedMenu.cycle.closeAt) < Date.now() ? (
+                    <p className="field-hint intake-period-notice" role="status">
+                      {selectedMenu.cycle.alias} ya cerró (
+                      {new Date(selectedMenu.cycle.closeAt).toLocaleString('es-AR', {
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        month: 'numeric',
+                        weekday: 'short',
+                      })}
+                      ): el pedido entra igual en ese período. Si es para el próximo, publicá su
+                      menú y volvé a cargar.
+                    </p>
+                  ) : null}
                   <div className="intake-order-grid">
                     <label className="field">
                       Variedad

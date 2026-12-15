@@ -192,6 +192,15 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Entre un período y otro (2026-12-14)
+
+- [x] **Incidente (Valle, 13 y 14/12):** Nuevo pedido sin variedades y los correos sin importar ("No está en el menú" hasta en "Menú Real 400", y "Esta ciudad no tiene un menú publicado"). No era la base: Valle cierra antes que el resto (fecha propia; DIC 3 cierra el 19/12 y no el 21/12) y DIC 3 abrió el 14/12 a las 12:23. En el medio `currentPublishedMenu` no tenía menú vigente para Valle. "Se solucionó solo" al abrir DIC 3.
+- [x] **Al próximo período:** `menuForOrders` (correos e importación de planillas) usa el período abierto y, si la ciudad está entre uno y otro, el próximo ya publicado. Un pedido que llega con el período cerrado es del siguiente.
+- [x] **El aviso dice por qué:** `periodNotice` en la vista previa: "Valle no tiene período abierto (DIC 2 cerró el …): el pedido va a DIC 3, que abre el …", o, sin próximo publicado, que hay que publicarlo o dejar el correo pendiente. Reemplaza el "no está en el menú" de cada variedad.
+- [x] **Nuevo pedido:** un período sin variedades lo dice y ofrece "Volver a cargar el menú" (el 14/12 a las 12:41 la pantalla seguía cargada de antes de que DIC 3 tuviera su menú y el desplegable quedaba vacío). Un período ya cerrado avisa que el pedido entra igual en ese período.
+- [ ] **Decidir** si Valle tiene que cerrar antes que las demás ciudades, o si fue una fecha cargada de más.
+- [ ] **Acceso de sólo lectura a producción** para diagnosticar (propuesto el 14/12): usuario de Postgres con SELECT sólo sobre tablas de configuración y estado, cadena en una variable de entorno local, nunca en el chat ni en el repo.
+
 ## Pedidos por correo: el cliente y la ciudad correctos (2026-12-10)
 
 - [x] **Incidente (Mendoza, 2026-12-10):** un pedido nuevo de Neuquén firmado "Evelyn" apareció en Mendoza, atado a la Evelyn de Mendoza y con su celular, con un precio que no era el de Mendoza. Dos causas:

@@ -854,6 +854,8 @@ interface OperationsEngine {
     context: OperationsContext,
   ): Promise<unknown>;
   currentPublishedMenu(operatingSiteId: string | null): Promise<unknown>;
+  /** El abierto o, entre un período y otro, el próximo publicado. */
+  menuForOrders?(operatingSiteId: string | null): Promise<unknown>;
   exportCustomers(
     input: ScopedInput<Omit<CustomerListQuery, 'cursor' | 'limit'>>,
     context: OperationsContext,
@@ -4381,6 +4383,7 @@ export function createApp(options: CreateAppOptions) {
       }[];
       menuId?: string | null;
       offerings: readonly { id: string; label: string }[];
+      periodNotice?: string | null;
     };
     const operations = requireOperations();
     const session = context.get('session');
@@ -4493,6 +4496,7 @@ export function createApp(options: CreateAppOptions) {
           notices: [
             ...((row as { notices?: string[] }).notices ?? []),
             ...(fallback ? (match?.notices ?? []) : []),
+            ...(fallback?.periodNotice ? [fallback.periodNotice] : []),
             ...localityNotice,
             ...paymentNotice,
           ],
@@ -4513,9 +4517,12 @@ export function createApp(options: CreateAppOptions) {
                   })),
                   notices: [
                     ...(siteMatch?.notices ?? []),
-                    ...(sitePreview.offerings.length === 0
-                      ? ['Esta ciudad no tiene un menú publicado: no se puede importar a ella.']
-                      : []),
+                    // Entre períodos: a cuál va, o por qué no hay a cuál (2026-12-14).
+                    ...(sitePreview.periodNotice
+                      ? [sitePreview.periodNotice]
+                      : sitePreview.offerings.length === 0
+                        ? ['Esta ciudad no tiene un menú publicado: no se puede importar a ella.']
+                        : []),
                   ],
                 },
               ];
@@ -4613,7 +4620,10 @@ export function createApp(options: CreateAppOptions) {
       if (!menus.has(siteId)) {
         menus.set(
           siteId,
-          (await operations.currentPublishedMenu(siteId)) as {
+          (await (operations.menuForOrders ?? operations.currentPublishedMenu).call(
+            operations,
+            siteId,
+          )) as {
             cycle: { closeAt: string };
             id: string;
           } | null,
