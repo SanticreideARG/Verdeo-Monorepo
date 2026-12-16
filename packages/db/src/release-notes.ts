@@ -151,6 +151,10 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-16-por-cobrar-en-curso',
+    body: `Por cobrar tiene una pestaña nueva, "En curso": los pedidos sin cobrar del período actual, que todavía no son deuda. Se pueden cobrar y avisar por WhatsApp desde ahí, y pasan solos a Por cobrar cuando el período cierra.`,
+  },
+  {
     key: '2026-12-14-entre-periodos',
     body: `Cuando una ciudad cerró su período y el siguiente todavía no abrió, los pedidos por correo van al próximo período ya publicado, y el aviso dice cuál cerró y a cuál van. Si todavía no hay próximo, lo dice en vez de marcar cada variedad como "no está en el menú". En Nuevo pedido, un período sin variedades ofrece "Volver a cargar el menú".`,
   },

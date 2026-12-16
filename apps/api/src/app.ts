@@ -966,6 +966,7 @@ interface OperationsEngine {
   orderKitchenStatus(orderId: string): Promise<unknown>;
   cancelledOrderToStockLater(orderId: string, context: OperationsContext): Promise<unknown>;
   listReceivables(input: {
+    stage?: 'due' | 'upcoming' | undefined;
     customerId?: string | undefined;
     cycleId?: string | undefined;
     operatingSiteId?: string | null | undefined;
@@ -7489,7 +7490,8 @@ export function createApp(options: CreateAppOptions) {
    */
   /*
    * "Por cobrar": lo impago de los períodos cerrados, por cliente. Lo ve quien ve los cobros.
-   * Con `customerId`, sólo lo de ese cliente (para su ficha).
+   * Con `customerId`, sólo lo de ese cliente (para su ficha). Con `stage=upcoming`, lo sin cobrar
+   * que todavía no es deuda: el período en curso.
    */
   app.get('/api/v1/receivables', async (context) => {
     if (!context.get('session').permissions.includes('payments.read')) return forbidden(context);
@@ -7499,6 +7501,7 @@ export function createApp(options: CreateAppOptions) {
     const receivables = await requireOperations().listReceivables({
       ...(parsed?.success ? { customerId: parsed.data.id } : {}),
       operatingSiteId: context.get('scope')?.operatingSiteId ?? null,
+      ...(context.req.query('stage') === 'upcoming' ? { stage: 'upcoming' as const } : {}),
     });
     context.header('cache-control', 'private, no-store');
     return context.json(ReceivablesResponseSchema.parse(contractValue(receivables)));

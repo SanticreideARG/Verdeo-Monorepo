@@ -163,7 +163,7 @@ import {
   syncPaidFromParts,
 } from './payment-parts.js';
 import { PostgresAuditSink } from './postgres-audit-sink.js';
-import { owedMinorSql, owingSql, receivableSql } from './receivables-sql.js';
+import { owedMinorSql, owingSql, receivableSql, upcomingSql } from './receivables-sql.js';
 import { zoneLabelSql } from './zone-label-sql.js';
 import { statsEvents } from './stats-events.js';
 import { statsPeriods } from './stats-periods.js';
@@ -8240,6 +8240,8 @@ export class PostgresOperationsService {
     /** Sólo lo de ese período, esté cerrado o no (para su informe). */
     cycleId?: string | undefined;
     operatingSiteId?: string | null | undefined;
+    /** `upcoming`: lo sin cobrar que todavía no es deuda (el período en curso). */
+    stage?: 'due' | 'upcoming' | undefined;
   }) {
     const rows = await this.database
       .select({
@@ -8278,7 +8280,11 @@ export class PostgresOperationsService {
            * de baja, desde el período de corte. El informe de un período pide lo de ese período,
            * esté cerrado o no, con el mismo criterio de qué se debe.
            */
-          input.cycleId ? and(eq(orders.salesCycleId, input.cycleId), owingSql()) : receivableSql(),
+          input.cycleId
+            ? and(eq(orders.salesCycleId, input.cycleId), owingSql())
+            : input.stage === 'upcoming'
+              ? upcomingSql()
+              : receivableSql(),
           ...(input.operatingSiteId ? [eq(orders.operatingSiteId, input.operatingSiteId)] : []),
           ...(input.customerId ? [eq(orders.customerId, input.customerId)] : []),
         ),

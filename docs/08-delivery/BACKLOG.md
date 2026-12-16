@@ -192,6 +192,11 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Por cobrar: el período en curso (2026-12-16)
+
+- [x] **Pestaña "En curso"** en Por cobrar: los pedidos confirmados, listos o entregados sin cobrar que todavía no son deuda. Antes sólo se veían los de períodos cerrados y la pantalla no decía que faltaban. `GET /api/v1/receivables?stage=upcoming` (`upcomingSql`, complemento exacto de `receivableSql`). No suma a la deuda: la columna Deuda de Clientes, la ficha, el asistente y los informes quedan igual. Se puede cobrar y avisar por WhatsApp; no dar de baja.
+- [x] Las pestañas de Por cobrar usan los colores del tema: en los oscuros la activa no se leía.
+
 ## Entre un período y otro (2026-12-14)
 
 - [x] **Incidente (Valle, 13 y 14/12):** Nuevo pedido sin variedades y los correos sin importar ("No está en el menú" hasta en "Menú Real 400", y "Esta ciudad no tiene un menú publicado"). No era la base: Valle cierra antes que el resto (fecha propia; DIC 3 cierra el 19/12 y no el 21/12) y DIC 3 abrió el 14/12 a las 12:23. En el medio `currentPublishedMenu` no tenía menú vigente para Valle. "Se solucionó solo" al abrir DIC 3.

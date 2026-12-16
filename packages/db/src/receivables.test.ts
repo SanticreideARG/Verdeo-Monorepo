@@ -177,6 +177,29 @@ describe('no cobrados', () => {
     ]);
   });
 
+  it('lo del período en curso se lista aparte, y un pedido nunca está en las dos (2026-12-16)', async () => {
+    const { client, service } = await setup();
+    const upcoming = async () =>
+      (await service.listReceivables({ operatingSiteId: SITE, stage: 'upcoming' })).items.flatMap(
+        (item) => item.orders.map((entry) => entry.publicNumber),
+      );
+    // Sólo el del período abierto: ni los cerrados, ni el borrador, ni Stock.
+    expect(await upcoming()).toEqual(['CBA-6']);
+
+    // Al cerrar el período pasa solo a deuda.
+    await client.exec(`update sales_cycles set status = 'CLOSED' where id = '${ABIERTO}'`);
+    expect(await upcoming()).toEqual([]);
+    expect((await owed(service)).map(([number]) => number)).toContain('CBA-6');
+
+    // Cobrado, no está en ninguna.
+    await client.exec(`
+      update sales_cycles set status = 'OPEN' where id = '${ABIERTO}';
+      update orders set paid_at = now() where id = '${order(6)}';
+    `);
+    expect(await upcoming()).toEqual([]);
+    expect((await owed(service)).map(([number]) => number)).not.toContain('CBA-6');
+  });
+
   it('un pago dividido debe sólo lo que falta', async () => {
     const { client, service } = await setup();
     await client.exec(`

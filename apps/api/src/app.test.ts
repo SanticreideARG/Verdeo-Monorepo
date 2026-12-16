@@ -3924,6 +3924,15 @@ describe('API foundation', () => {
       const response = await app.request('/api/v1/receivables', { headers: { cookie } });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ items: [] });
+      expect(listReceivables).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ stage: 'upcoming' }),
+      );
+
+      // El período en curso se pide aparte: no se mezcla con la deuda.
+      await app.request('/api/v1/receivables?stage=upcoming', { headers: { cookie } });
+      expect(listReceivables).toHaveBeenLastCalledWith(
+        expect.objectContaining({ stage: 'upcoming' }),
+      );
 
       // Sin sesión: 401, no un error del servidor.
       const anonymous = await app.request('/api/v1/receivables');

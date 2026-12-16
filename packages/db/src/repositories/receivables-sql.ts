@@ -43,18 +43,38 @@ export function owingSql(name = 'orders'): SQL {
  * - desde qué período se cuenta: lo de los períodos que abren antes no es deuda.
  */
 export function dueSql(name = 'orders'): SQL {
+  return sql`(${maturedSql(name)} and ${countedSql(name)})`;
+}
+
+/** Cuándo pasa a deuda: al cerrar el período o N días después de la entrega. */
+function maturedSql(name: string): SQL {
   const o = alias(name);
   const settings = `site_receivable_settings s where s.operating_site_id = ${o}.operating_site_id`;
   return sql.raw(
-    `((case when (select s.debt_after_days from ${settings}) is null
+    `(case when (select s.debt_after_days from ${settings}) is null
         then (select c.status from sales_cycles c where c.id = ${o}.sales_cycle_id) = 'CLOSED'
         else ${o}.delivery_date + (select s.debt_after_days from ${settings}) <= (now() at time zone '${OPERATION_TIME_ZONE}')::date
-      end)
-      and coalesce(
+      end)`,
+  );
+}
+
+/** Desde qué período se cuenta: lo de los que abren antes no figura. */
+function countedSql(name: string): SQL {
+  const o = alias(name);
+  return sql.raw(
+    `coalesce(
         (select c.open_at from sales_cycles c where c.id = ${o}.sales_cycle_id)
           >= (select f.open_at from site_receivable_settings s join sales_cycles f on f.id = s.count_from_cycle_id where s.operating_site_id = ${o}.operating_site_id),
-        true))`,
+        true)`,
   );
+}
+
+/**
+ * Sin cobrar, pero todavía no es deuda (2026-12-16): lo del período en curso. Es el complemento
+ * exacto de `receivableSql`: un pedido está en una de las dos, nunca en ambas.
+ */
+export function upcomingSql(name = 'orders'): SQL {
+  return sql`(${owingSql(name)} and ${countedSql(name)} and (${maturedSql(name)}) is not true)`;
 }
 
 /** Es deuda hoy: las dos cosas. */

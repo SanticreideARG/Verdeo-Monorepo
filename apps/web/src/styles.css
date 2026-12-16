@@ -12047,14 +12047,15 @@ label.field:has(> input[type='radio']) {
   border-bottom: 2px solid transparent;
   padding: 0.45rem 0.8rem;
   background: none;
-  color: var(--color-ink-muted);
+  color: var(--db-muted, var(--color-ink-muted));
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
+/* Con el acento del tema (2026-12-16): el verde fijo no se leía en los temas oscuros. */
 .receivables-tabs button.is-active {
-  border-bottom-color: var(--color-forest);
-  color: var(--color-forest);
+  border-bottom-color: var(--db-accent, var(--color-forest));
+  color: var(--db-text, var(--color-forest));
 }
 .receivables-subtitle {
   font-size: 0.95rem;

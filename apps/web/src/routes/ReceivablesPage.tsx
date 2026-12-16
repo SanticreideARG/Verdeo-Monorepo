@@ -82,7 +82,7 @@ export interface PeriodSummary {
 }
 
 type Sort = 'monto' | 'antiguedad';
-type Tab = 'pendiente' | 'baja';
+type Tab = 'pendiente' | 'en-curso' | 'baja';
 
 /** "hace 3 semanas": desde cuándo se debe, contado desde la entrega más vieja. */
 /**
@@ -205,7 +205,9 @@ export function reminderText(receivable: Receivable, template?: string | null): 
  */
 export function ReceivablesPage() {
   const { failed, logout, profile } = useDashboardProfile();
-  const [items, setItems] = useState<Receivable[] | null>(null);
+  const [due, setDue] = useState<Receivable[] | null>(null);
+  // Lo sin cobrar del período en curso (2026-12-16): todavía no es deuda, va en su pestaña.
+  const [upcoming, setUpcoming] = useState<Receivable[] | null>(null);
   const [writeoffs, setWriteoffs] = useState<Writeoff[] | null>(null);
   const [reasons, setReasons] = useState<WriteoffReason[]>([]);
   const [settings, setSettings] = useState<CollectionSettings>({
@@ -231,17 +233,24 @@ export function ReceivablesPage() {
   const canCollect = permissions.includes('orders.edit');
 
   const load = useCallback(async () => {
-    const [response, done, reasonList, settingsResponse] = await Promise.all([
+    const [response, upcomingResponse, done, reasonList, settingsResponse] = await Promise.all([
       apiRequest('/api/v1/receivables'),
+      apiRequest('/api/v1/receivables?stage=upcoming'),
       apiRequest('/api/v1/receivables/write-offs', { notify: false }),
       apiRequest('/api/v1/receivables/reasons', { notify: false }),
       apiRequest('/api/v1/receivables/settings', { notify: false }),
     ]);
     if (!response.ok) {
       setMessage(await errorMessage(response));
-      setItems([]);
+      setDue([]);
     } else {
-      setItems(((await response.json()) as { items: Receivable[] }).items);
+      setDue(((await response.json()) as { items: Receivable[] }).items);
+    }
+    if (!upcomingResponse.ok) {
+      setMessage(await errorMessage(upcomingResponse));
+      setUpcoming([]);
+    } else {
+      setUpcoming(((await upcomingResponse.json()) as { items: Receivable[] }).items);
     }
     setWriteoffs(done.ok ? ((await done.json()) as { items: Writeoff[] }).items : []);
     if (reasonList.ok) {
@@ -254,6 +263,9 @@ export function ReceivablesPage() {
     if (canRead) void load();
   }, [canRead, load]);
 
+  const inProgress = tab === 'en-curso';
+  const items = inProgress ? upcoming : due;
+  const upcomingOrders = (upcoming ?? []).reduce((sum, item) => sum + item.orders.length, 0);
   const periods = useMemo(() => periodSummaries(items ?? []), [items]);
   // Si el período elegido ya no tiene deudas (se cobró o se dio de baja), se vuelve a todos.
   const activePeriod = periods.some((entry) => entry.id === period) ? period : '';
@@ -320,7 +332,8 @@ export function ReceivablesPage() {
   );
   const grandTotal = sorted.reduce((sum, item) => sum + item.totalMinor, 0);
   const currency = sorted[0]?.orders[0]?.currency ?? 'ARS';
-  const canWriteOff = canCollect && reasons.length > 0;
+  // Lo que todavía no es deuda no se da de baja: se cobra, o se cancela el pedido.
+  const canWriteOff = canCollect && reasons.length > 0 && !inProgress;
 
   return (
     <DashboardShell profile={profile} onLogout={() => void logout()}>
@@ -330,11 +343,12 @@ export function ReceivablesPage() {
             <p className="dashboard-kicker">Cobros</p>
             <h1 className="text-2xl font-semibold text-forest">Por cobrar</h1>
             <p className="mt-1 text-sm text-ink-muted">
-              Pedidos que todavía no figuran cobrados, de los períodos que ya cuentan como deuda. Lo
-              que se da de baja sale de acá sin cambiar el pedido ni los totales del período.
+              {inProgress
+                ? 'Pedidos confirmados sin cobrar que todavía no cuentan como deuda. Pasan solos a Por cobrar al cerrar el período, o a los días de la entrega elegidos en Cobros.'
+                : 'Pedidos que todavía no figuran cobrados, de los períodos que ya cuentan como deuda. Lo que se da de baja sale de acá sin cambiar el pedido ni los totales del período.'}
             </p>
           </div>
-          {tab === 'pendiente' && sorted.length > 0 ? (
+          {tab !== 'baja' && sorted.length > 0 ? (
             <p className="receivables-total">
               <strong>{formatMoney(grandTotal, currency)}</strong>
               <span>{sorted.length === 1 ? '1 cliente' : `${String(sorted.length)} clientes`}</span>
@@ -351,6 +365,15 @@ export function ReceivablesPage() {
             type="button"
           >
             Por cobrar
+          </button>
+          <button
+            aria-selected={inProgress}
+            className={inProgress ? 'is-active' : ''}
+            onClick={() => setTab('en-curso')}
+            role="tab"
+            type="button"
+          >
+            En curso{upcomingOrders > 0 ? ` (${String(upcomingOrders)})` : ''}
           </button>
           <button
             aria-selected={tab === 'baja'}
@@ -378,7 +401,13 @@ export function ReceivablesPage() {
         ) : items === null ? (
           <p className="mt-6 text-ink-muted">Cargando…</p>
         ) : items.length === 0 ? (
-          <p className="empty-state mt-6">No hay nada pendiente de cobro. 🎉</p>
+          <p className="empty-state mt-6">
+            {inProgress
+              ? 'No hay pedidos sin cobrar en el período en curso.'
+              : upcomingOrders > 0
+                ? 'No hay deudas de períodos cerrados. Lo sin cobrar del período actual está en "En curso".'
+                : 'No hay nada pendiente de cobro. 🎉'}
+          </p>
         ) : (
           <>
             <h2 className="receivables-subtitle mt-5">Por período</h2>
@@ -443,7 +472,9 @@ export function ReceivablesPage() {
                 Ordenar por
                 <select onChange={(event) => setSort(event.target.value as Sort)} value={sort}>
                   <option value="monto">Lo que más se debe</option>
-                  <option value="antiguedad">La deuda más vieja</option>
+                  <option value="antiguedad">
+                    {inProgress ? 'La entrega más próxima' : 'La deuda más vieja'}
+                  </option>
                 </select>
               </label>
             </div>
@@ -451,7 +482,8 @@ export function ReceivablesPage() {
               {sorted.map((item) => {
                 const number = item.customer.whatsapp ?? item.customer.phone;
                 const expanded = open === item.customer.id;
-                const old = isOldDebt(item.oldestDeliveryDate, today, settings.oldDebtWeeks);
+                const old =
+                  !inProgress && isOldDebt(item.oldestDeliveryDate, today, settings.oldDebtWeeks);
                 const where = receivableWhere(item);
                 return (
                   <li
@@ -477,7 +509,10 @@ export function ReceivablesPage() {
                           {item.orders.length === 1
                             ? '1 pedido'
                             : `${String(item.orders.length)} pedidos`}{' '}
-                          · {where.periods.join(', ')} · {debtAge(item.oldestDeliveryDate, today)}
+                          · {where.periods.join(', ')} ·{' '}
+                          {inProgress && item.oldestDeliveryDate
+                            ? `entrega ${formatDay(item.oldestDeliveryDate)}`
+                            : debtAge(item.oldestDeliveryDate, today)}
                           {old ? ' · deuda vieja' : ''}
                         </small>
                       </span>
