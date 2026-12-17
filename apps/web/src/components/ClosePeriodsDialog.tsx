@@ -13,8 +13,7 @@ export function isStale(period: Period, now = Date.now()): boolean {
  * Qué períodos ofrecer cerrar después de publicar una semana nueva.
  *
  * El anterior inmediato, que es el que se acaba de dejar atrás, y cualquiera que lleve más de dos
- * semanas cerrado y siga abierto. Los dos vienen tildados: es lo que hay que hacer, y destildarlos
- * es la excepción.
+ * semanas cerrado y siga abierto.
  */
 export function periodsToOffer(periods: readonly Period[], newCycleId: string): Period[] {
   const open = periods.filter((period) => period.status !== 'CLOSED' && period.id !== newCycleId);
@@ -34,22 +33,39 @@ export function ClosePeriodsDialog({
   onConfirm,
   onSkip,
   periods,
+  siteName,
 }: {
   onConfirm: (cycleIds: string[]) => Promise<void>;
   onSkip: () => void;
   periods: readonly Period[];
+  /** La ciudad elegida arriba: se cierra sólo ahí. Null: en todas. */
+  siteName: string | null;
 }) {
-  const [selected, setSelected] = useState<string[]>(periods.map((period) => period.id));
+  /*
+   * Con todas las ciudades no viene tildado el anterior (2026-12-17): cada cocina cierra en su
+   * momento, y confirmar de corrido lo cerraba en las que todavía estaban trabajando.
+   */
+  const [selected, setSelected] = useState<string[]>(
+    periods.filter((period) => siteName !== null || isStale(period)).map((period) => period.id),
+  );
   const [working, setWorking] = useState(false);
 
   return (
     <div aria-label="Cerrar períodos" aria-modal="true" className="modal-backdrop" role="dialog">
       <div className="modal-panel">
-        <h2 className="text-xl font-semibold text-forest">¿Cerrar la semana anterior?</h2>
+        <h2 className="text-xl font-semibold text-forest">
+          ¿Cerrar la semana anterior en {siteName ?? 'todas las ciudades'}?
+        </h2>
         <p className="mt-1 text-sm text-ink-muted">
-          Cerrar un período traba la edición de sus pedidos y da de baja el remanente que no se
-          vendió. Podés reabrirlo después, pero las bajas quedan.
+          Cerrar un período traba la edición de sus pedidos y pasa lo que no se vendió al stock de
+          períodos anteriores. Podés reabrirlo después, pero ese stock queda donde está.
         </p>
+        {siteName === null ? (
+          <p className="mt-2 text-sm">
+            Se cierra en <strong>todas las ciudades</strong>. Si alguna cocina sigue trabajando,
+            tocá "Ahora no" y cerrá cada ciudad desde Cocina.
+          </p>
+        ) : null}
 
         <div className="mt-4 grid gap-2">
           {periods.map((period) => (

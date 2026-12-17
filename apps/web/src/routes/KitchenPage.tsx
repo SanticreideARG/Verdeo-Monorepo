@@ -37,6 +37,7 @@ export function KitchenPage() {
   // Un reparto: lo que hay que cocinar para esa salida.
   const [menus, setMenus] = useState<WeeklyMenu[]>([]);
   const [selectedMenuId, setSelectedMenuId] = useState('');
+  const [siteNames, setSiteNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [kitchen, setKitchen] = useState<KitchenSummary | null>(null);
   const [snapshots, setSnapshots] = useState<ProductionSnapshot[]>([]);
   // Cada exportación anota una planilla: el aviso de cambios se vuelve a pedir (2026-10-28).
@@ -59,12 +60,19 @@ export function KitchenPage() {
     }
     const response = await apiRequest('/api/v1/menus');
     if (response.ok) {
-      const loadedMenus = menusForAmbientScope(
-        ((await response.json()) as { items: WeeklyMenu[] }).items,
-        storedOperatingSiteId(),
-      );
+      const allMenus = ((await response.json()) as { items: WeeklyMenu[] }).items;
+      const loadedMenus = menusForAmbientScope(allMenus, storedOperatingSiteId());
       setMenus(loadedMenus);
-      const periods = periodsFromMenus(loadedMenus);
+      setSiteNames(
+        new Map(
+          allMenus.flatMap((menu) =>
+            menu.operatingSiteId && menu.operatingSiteName
+              ? [[menu.operatingSiteId, menu.operatingSiteName] as const]
+              : [],
+          ),
+        ),
+      );
+      const periods = periodsFromMenus(loadedMenus, storedOperatingSiteId());
       const stored = parseWorkingPeriod(workingPeriodSnapshot());
       setSelectedMenuId(
         (current) =>
@@ -83,11 +91,18 @@ export function KitchenPage() {
   }, [loadMenus]);
 
   useReturnToCurrentPeriod(() => {
-    const current = currentPeriod(periodsFromMenus(menus));
+    const current = currentPeriod(periodsFromMenus(menus, storedOperatingSiteId()));
     setSelectedMenuId(menus.find((menu) => menu.cycle.id === current?.id)?.id ?? '');
   });
 
   const selectedMenu = menus.find((menu) => menu.id === selectedMenuId) ?? null;
+  /*
+   * Cada cocina cierra en su momento (2026-12-17): con una ciudad elegida se cierra o se reabre sólo
+   * ésa; con "Todas las ciudades", las que sigan abiertas.
+   */
+  const siteId = storedOperatingSiteId();
+  const siteName = siteId ? (siteNames.get(siteId) ?? 'esta ciudad') : null;
+  const closedSites = selectedMenu?.cycle.closedSites ?? [];
 
   const loadSnapshots = useCallback(async (cycleId: string) => {
     const response = await apiRequest(`/api/v1/production/${cycleId}/snapshots`);
@@ -204,7 +219,7 @@ export function KitchenPage() {
     };
     setMessage(
       closed.stockLots.length > 0
-        ? `Período cerrado. Pasó al stock de períodos anteriores: ${closed.stockLots
+        ? `Período cerrado en ${siteName ?? 'todas las ciudades'}. Pasó al stock de períodos anteriores: ${closed.stockLots
             .map(
               (lot) =>
                 `${String(lot.quantityUnits)} ${lot.familyName} ${lot.variantName} (${lot.operatingSiteName})`,
@@ -212,7 +227,7 @@ export function KitchenPage() {
             .join(
               ', ',
             )}. Se corrige en Cocina → Stock. La planilla de producción quedó congelada como estaba al cerrar.`
-        : 'Período cerrado. No quedaba nada sin vender. La planilla de producción quedó congelada como estaba al cerrar.',
+        : `Período cerrado en ${siteName ?? 'todas las ciudades'}. No quedaba nada sin vender. La planilla de producción quedó congelada como estaba al cerrar.`,
     );
     await loadMenus();
     await loadSurplus(selectedMenu.cycle.id);
@@ -227,7 +242,7 @@ export function KitchenPage() {
     if (!selectedMenu) return;
     if (
       !window.confirm(
-        `¿Reabrir ${selectedMenu.cycle.alias}? Sus pedidos vuelven a poder editarse. Lo que pasó al stock de períodos anteriores al cerrar queda allí.`,
+        `¿Reabrir ${selectedMenu.cycle.alias} en ${siteName ?? 'todas las ciudades'}? Sus pedidos vuelven a poder editarse. Lo que pasó al stock de períodos anteriores al cerrar queda allí.`,
       )
     )
       return;
@@ -240,7 +255,7 @@ export function KitchenPage() {
       setMessage(await errorMessage(response));
       return;
     }
-    showToast(`${selectedMenu.cycle.alias} reabierto.`);
+    showToast(`${selectedMenu.cycle.alias} reabierto en ${siteName ?? 'todas las ciudades'}.`);
     await loadMenus();
     await loadSurplus(selectedMenu.cycle.id);
   }
@@ -271,7 +286,14 @@ export function KitchenPage() {
             <h1 className="text-2xl font-semibold text-forest">Cierre de pedidos</h1>
           </div>
           {selectedMenu?.cycle.status === 'CLOSED' ? (
-            <span className="status-chip">Período cerrado</span>
+            <span className="status-chip">
+              {siteName ? `Período cerrado en ${siteName}` : 'Período cerrado'}
+            </span>
+          ) : !siteId && closedSites.length > 0 ? (
+            // Con todas las ciudades: cuáles ya cerraron y cuáles no.
+            <span className="status-chip">
+              Ya cerró en {closedSites.map((site) => site.name).join(', ')}
+            </span>
           ) : null}
         </header>
 
@@ -298,7 +320,10 @@ export function KitchenPage() {
                     onChange={(event) => {
                       setSelectedMenuId(event.target.value);
                       const chosen = menus.find((menu) => menu.id === event.target.value);
-                      chooseWorkingPeriod(chosen?.cycle.id ?? '', periodsFromMenus(menus));
+                      chooseWorkingPeriod(
+                        chosen?.cycle.id ?? '',
+                        periodsFromMenus(menus, storedOperatingSiteId()),
+                      );
                     }}
                     value={selectedMenuId}
                   >
@@ -336,7 +361,7 @@ export function KitchenPage() {
                       onClick={() => setClosing(true)}
                       type="button"
                     >
-                      Cerrar período
+                      {siteName ? `Cerrar en ${siteName}` : 'Cerrar en todas'}
                     </button>
                   ) : null}
                   {canGenerate && selectedMenu && selectedMenu.cycle.status === 'CLOSED' ? (
@@ -345,7 +370,7 @@ export function KitchenPage() {
                       onClick={() => void reopenCycle()}
                       type="button"
                     >
-                      Reabrir período
+                      {siteName ? `Reabrir en ${siteName}` : 'Reabrir en todas'}
                     </button>
                   ) : null}
                 </div>
@@ -582,9 +607,13 @@ export function KitchenPage() {
         >
           <div className="modal-panel grid gap-3">
             <h2 className="text-lg font-semibold text-forest">
-              ¿Cerrar {selectedMenu.cycle.alias}?
+              ¿Cerrar {selectedMenu.cycle.alias} en {siteName ?? 'todas las ciudades'}?
             </h2>
-            <p className="text-sm text-ink-muted">Sus pedidos dejan de poder editarse.</p>
+            <p className="text-sm text-ink-muted">
+              {siteName
+                ? `Los pedidos de ${siteName} dejan de poder editarse. Las demás ciudades siguen abiertas.`
+                : 'Los pedidos de todas las ciudades dejan de poder editarse. Para cerrar una sola, elegila arriba.'}
+            </p>
             {(() => {
               const remnant = (surplus?.items ?? []).filter((item) => item.disponible > 0);
               if (remnant.length === 0) return <p className="text-sm">No queda nada sin vender.</p>;
@@ -618,7 +647,7 @@ export function KitchenPage() {
                 onClick={() => void closeCycle()}
                 type="button"
               >
-                Cerrar período
+                {siteName ? `Cerrar en ${siteName}` : 'Cerrar en todas'}
               </button>
             </div>
           </div>

@@ -721,7 +721,12 @@ interface OperationsEngine {
     tagIds: readonly string[],
     context: OperationsContext,
   ): Promise<unknown>;
-  setCycleClosed(cycleId: string, closed: boolean, context: OperationsContext): Promise<unknown>;
+  setCycleClosed(
+    cycleId: string,
+    closed: boolean,
+    context: OperationsContext,
+    operatingSiteId?: string | null,
+  ): Promise<unknown>;
   listStockLots(input: {
     onlyAvailable?: boolean | undefined;
     operatingSiteId?: string | null | undefined;
@@ -8317,6 +8322,9 @@ export function createApp(options: CreateAppOptions) {
    *
    * Mismo permiso que publicar una semana: quien decide qué se vende es quien decide cuándo esa
    * semana terminó.
+   *
+   * Sólo en la ciudad elegida (2026-12-17): las cocinas cierran en momentos distintos, y cerrar una
+   * trababa los pedidos de todas. Con "Todas las ciudades", en todas.
    */
   app.post('/api/v1/production/:cycleId/closed', async (context) => {
     if (!context.get('session').permissions.includes('production.generate'))
@@ -8329,6 +8337,7 @@ export function createApp(options: CreateAppOptions) {
       params.data.cycleId,
       input.data.closed,
       operationsContext(context),
+      context.get('scope')?.operatingSiteId ?? null,
     );
     return context.json(CycleClosedResponseSchema.parse(contractValue(cycle)));
   });

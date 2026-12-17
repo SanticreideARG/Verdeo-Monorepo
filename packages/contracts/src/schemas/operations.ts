@@ -654,7 +654,13 @@ export const WeeklyMenuSchema = z.object({
     ownDates: z.array(CycleDateFieldSchema).default([]),
     partialKitchenCutoffAt: IsoDateTimeSchema,
     sitesWithOwnDates: z.array(z.string()).default([]),
+    /*
+     * Cada cocina cierra en su momento (2026-12-17): `closedSites` son las ciudades que ya cerraron,
+     * `status` el estado en la ciudad de este menú y `weekStatus` el de la semana entera.
+     */
+    closedSites: z.array(z.object({ id: UuidSchema, name: z.string() })).default([]),
     status: z.string(),
+    weekStatus: z.string().optional(),
     week: z
       .object({
         closeAt: IsoDateTimeSchema,

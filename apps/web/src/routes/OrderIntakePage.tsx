@@ -455,7 +455,7 @@ export function OrderIntakePage() {
           loadedMenus[0]?.id ||
           '',
       );
-      const list = periodsFromMenus(allMenus);
+      const list = periodsFromMenus(allMenus, storedOperatingSiteId());
       setPeriods(list);
       /*
        * La primera carga elige el período actual; después manda lo que el operador haya elegido.

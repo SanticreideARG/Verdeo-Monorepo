@@ -46,13 +46,22 @@ export function dueSql(name = 'orders'): SQL {
   return sql`(${maturedSql(name)} and ${countedSql(name)})`;
 }
 
-/** Cuándo pasa a deuda: al cerrar el período o N días después de la entrega. */
+/** El período del pedido está cerrado en su ciudad: cerró ella, o la semana entera (2026-12-17). */
+export function closedPeriodSql(name = 'orders'): SQL {
+  return sql.raw(closedPeriodText(alias(name)));
+}
+
+function closedPeriodText(o: string): string {
+  return `((select c.status from sales_cycles c where c.id = ${o}.sales_cycle_id) = 'CLOSED' or exists (select 1 from sales_cycle_site_dates d where d.sales_cycle_id = ${o}.sales_cycle_id and d.operating_site_id = ${o}.operating_site_id and d.closed_at is not null))`;
+}
+
+/** Cuándo pasa a deuda: al cerrar el período en su ciudad o N días después de la entrega. */
 function maturedSql(name: string): SQL {
   const o = alias(name);
   const settings = `site_receivable_settings s where s.operating_site_id = ${o}.operating_site_id`;
   return sql.raw(
     `(case when (select s.debt_after_days from ${settings}) is null
-        then (select c.status from sales_cycles c where c.id = ${o}.sales_cycle_id) = 'CLOSED'
+        then ${closedPeriodText(o)}
         else ${o}.delivery_date + (select s.debt_after_days from ${settings}) <= (now() at time zone '${OPERATION_TIME_ZONE}')::date
       end)`,
   );

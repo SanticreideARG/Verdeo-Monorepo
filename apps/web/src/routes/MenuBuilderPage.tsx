@@ -6,7 +6,7 @@ import { DashboardShell } from '../components/DashboardShell.js';
 import { DashboardFailed, DashboardLoading } from '../components/DashboardStatus.js';
 import { ClosePeriodsDialog, periodsToOffer } from '../components/ClosePeriodsDialog.js';
 import { DraftNotice } from '../components/DraftNotice.js';
-import { apiRequest } from '../lib/api.js';
+import { apiRequest, storedOperatingSiteId } from '../lib/api.js';
 import { buildMenuPayload, type OfferingDraft, type SizePriceDraft } from '../lib/menuPayload.js';
 import { errorMessage, type WeeklyMenu } from '../lib/operations.js';
 import { periodsFromMenus, type Period } from '../lib/periods.js';
@@ -139,6 +139,7 @@ export function MenuBuilderPage() {
    * la primera semana de una instalación.
    */
   const [toClose, setToClose] = useState<Period[]>([]);
+  const [closeSiteName, setCloseSiteName] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
   const messageRef = useRef<HTMLParagraphElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -326,7 +327,14 @@ export function MenuBuilderPage() {
       const response = await apiRequest('/api/v1/menus');
       if (!response.ok) return [];
       const menus = ((await response.json()) as { items: WeeklyMenu[] }).items;
-      return periodsToOffer(periodsFromMenus(menus), newCycleId);
+      const siteId = storedOperatingSiteId();
+      setCloseSiteName(
+        siteId
+          ? (menus.find((menu) => menu.operatingSiteId === siteId)?.operatingSiteName ??
+              'la ciudad elegida')
+          : null,
+      );
+      return periodsToOffer(periodsFromMenus(menus, siteId), newCycleId);
     } catch {
       return [];
     }
@@ -335,7 +343,6 @@ export function MenuBuilderPage() {
   /** Cierra los elegidos y recién ahí sale de la pantalla. */
   async function closeChosen(cycleIds: string[]) {
     let closed = 0;
-    let units = 0;
     for (const cycleId of cycleIds) {
       const response = await apiRequest(`/api/v1/production/${cycleId}/closed`, {
         body: JSON.stringify({ closed: true }),
@@ -343,14 +350,10 @@ export function MenuBuilderPage() {
       });
       // Uno que falle no cancela al resto: son períodos independientes.
       if (!response.ok) continue;
-      const result = (await response.json()) as { writtenOffUnits: number };
       closed += 1;
-      units += result.writtenOffUnits;
     }
     showToast(
-      units > 0
-        ? `${String(closed)} período(s) cerrado(s). Se dieron de baja ${String(units)} unidades.`
-        : `${String(closed)} período(s) cerrado(s).`,
+      `${String(closed)} período(s) cerrado(s) en ${closeSiteName ?? 'todas las ciudades'}.`,
     );
     setToClose([]);
     await navigate('/app/menus');
@@ -738,6 +741,7 @@ export function MenuBuilderPage() {
             void navigate('/app/menus');
           }}
           periods={toClose}
+          siteName={closeSiteName}
         />
       ) : null}
     </DashboardShell>

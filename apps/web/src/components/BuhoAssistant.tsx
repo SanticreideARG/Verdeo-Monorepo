@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { apiRequest } from '../lib/api.js';
+import { apiRequest, storedOperatingSiteId } from '../lib/api.js';
 import { errorMessage, type WeeklyMenu } from '../lib/operations.js';
 import { currentPeriod, periodsFromMenus, type Period } from '../lib/periods.js';
 import { showToast } from '../lib/toast.js';
@@ -127,6 +127,7 @@ export function BuhoAssistant({ permissions }: { permissions: readonly string[] 
         if (!response.ok) return;
         const list = periodsFromMenus(
           ((await response.json()) as { items?: WeeklyMenu[] }).items ?? [],
+          storedOperatingSiteId(),
         );
         setPeriods(list);
         setCycleId((current) => current || currentPeriod(list)?.id || '');

@@ -192,6 +192,14 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Cada cocina cierra por su cuenta (2026-12-17)
+
+- [x] **Incidente:** "Cerrar período" en Cocina cerraba el período en todas las ciudades aunque hubiera una elegida: el cierre era un solo estado de la semana (`sales_cycles.status`). Trababa los pedidos de las que seguían trabajando, congelaba su planilla, pasaba su stock a lotes y volvía deuda lo que no habían cobrado.
+- [x] **Por ciudad:** migración 0092 (`sales_cycle_site_dates.closed_at`). `POST /api/v1/production/:cycleId/closed` actúa sobre la ciudad elegida arriba; con "Todas las ciudades", sobre todas. La semana queda cerrada entera cuando cierra la última ciudad que la usa (con menú propio o con pedidos). Reabrir una ciudad de una semana cerrada entera deja cerradas las demás.
+- [x] Miran el cierre de la ciudad del pedido: editar lo que se cocina, cambiar de estado, mover de período, precios por ubicación, planilla congelada, informe del período, stock que pasa a lotes y Morosos (`closedPeriodSql`).
+- [x] Cocina dice en qué ciudad se cierra o se reabre y, con todas, cuáles ya cerraron. Publicar el menú de una ciudad ya no reabre las otras.
+- [x] Al publicar una semana nueva con "Todas las ciudades", el aviso para cerrar la anterior ya no viene tildado y dice que cierra en todas.
+
 ## Por cobrar: Pendientes, Morosos y exportar (2026-12-16)
 
 - [x] **Pestañas:** "En curso" pasa a ser "Pendientes", la primera y la que abre; "Por cobrar" (períodos cerrados) pasa a "Morosos". La pantalla se sigue llamando Por cobrar. La pestaña va en la dirección (`?vista=morosos`): la ficha del cliente enlaza directo ahí.

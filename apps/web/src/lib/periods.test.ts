@@ -107,6 +107,19 @@ describe('currentPeriod', () => {
     expect(currentPeriod(cerrado)?.id).toBe('c35');
   });
 
+  it('el estado es el de la ciudad elegida; sin ciudad, el de la semana entera (2026-12-17)', () => {
+    const base = menu({ ...semana36, operatingSiteId: 'valle', status: 'CLOSED' });
+    const valle = {
+      ...base,
+      cycle: { ...base.cycle, closedSites: [{ id: 'valle', name: 'Valle' }], weekStatus: 'OPEN' },
+    };
+
+    expect(periodsFromMenus([valle], 'valle')[0]?.status).toBe('CLOSED');
+    expect(periodsFromMenus([valle], 'mendoza')[0]?.status).toBe('OPEN');
+    // El primer menú de la lista es de una ciudad cerrada, pero la semana sigue abierta.
+    expect(periodsFromMenus([valle])[0]?.status).toBe('OPEN');
+  });
+
   it('devuelve null sin períodos', () => {
     expect(currentPeriod([])).toBeNull();
   });

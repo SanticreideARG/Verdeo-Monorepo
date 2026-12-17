@@ -202,7 +202,12 @@ export interface WeeklyMenu {
     partialKitchenCutoffAt: string;
     /** En la semana general: las ciudades con alguna fecha propia. */
     sitesWithOwnDates?: string[];
+    /** Las ciudades que ya cerraron este período: cada cocina cierra en su momento (2026-12-17). */
+    closedSites?: { id: string; name: string }[];
+    /** El estado en la ciudad de este menú. */
     status: string;
+    /** El de la semana entera: "CLOSED" sólo cuando cerraron todas. */
+    weekStatus?: string;
     week?: { closeAt: string; openAt: string; partialKitchenCutoffAt: string };
   };
   id: string;
@@ -223,6 +228,13 @@ export interface WeeklyMenu {
   revision: number;
   sourceMenuId: string | null;
   status: string;
+}
+
+/** El estado de un período en una ciudad; sin ciudad, el de la semana entera. */
+export function cycleStatusIn(cycle: WeeklyMenu['cycle'], operatingSiteId: string | null): string {
+  if (operatingSiteId && cycle.closedSites?.some((site) => site.id === operatingSiteId))
+    return 'CLOSED';
+  return cycle.weekStatus ?? cycle.status;
 }
 
 // `GET /api/v1/menus` returns every distributed row for every cycle (master + one per site) — the
@@ -249,7 +261,12 @@ export function menusForAmbientScope(
       ? rows.find((menu) => menu.operatingSiteId === operatingSiteId)
       : undefined;
     const chosen = site ?? master;
-    if (chosen) relevant.push(chosen);
+    // Una ciudad sin menú propio usa el general, pero el período puede estar cerrado sólo en ella.
+    if (chosen)
+      relevant.push({
+        ...chosen,
+        cycle: { ...chosen.cycle, status: cycleStatusIn(chosen.cycle, operatingSiteId) },
+      });
   }
   return relevant;
 }

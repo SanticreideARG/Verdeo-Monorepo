@@ -18,7 +18,7 @@ import { DashboardShell } from '../components/DashboardShell.js';
 import { DashboardFailed, DashboardLoading } from '../components/DashboardStatus.js';
 import { PeriodPicker } from '../components/PeriodPicker.js';
 import { RunFilter } from '../components/RunFilter.js';
-import { apiRequest } from '../lib/api.js';
+import { apiRequest, storedOperatingSiteId } from '../lib/api.js';
 import { downloadLabelsPdf } from '../lib/labelsPdf.js';
 import { todayInOperation, formatDateTimeNumeric } from '../lib/dates.js';
 import { errorMessage, type WeeklyMenu } from '../lib/operations.js';
@@ -247,7 +247,10 @@ export function LabelsStudioPage() {
     if (!canRead) return;
     void apiRequest('/api/v1/menus').then(async (response) => {
       if (!response.ok) return;
-      const list = periodsFromMenus(((await response.json()) as { items: WeeklyMenu[] }).items);
+      const list = periodsFromMenus(
+        ((await response.json()) as { items: WeeklyMenu[] }).items,
+        storedOperatingSiteId(),
+      );
       setPeriods(list);
       setCycleId((current) => current || (startingPeriod(list)?.id ?? ''));
     });

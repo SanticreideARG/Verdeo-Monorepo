@@ -151,6 +151,13 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-17-cierre-por-ciudad',
+    body: `Cada cocina cierra por su cuenta:
+• En Cocina → Cierre de pedidos, el período se cierra sólo en la ciudad elegida arriba. Las demás siguen trabajando.
+• Con "Todas las ciudades" se cierra en todas, y se ve cuáles ya cerraron.
+• Si un período quedó cerrado en una ciudad que todavía lo necesita, elegí esa ciudad y tocá "Reabrir": se reabre sólo ahí.`,
+  },
+  {
     key: '2026-12-16-pendientes-y-morosos',
     body: `Por cobrar, reordenado:
 • Abre en "Pendientes" (lo sin cobrar del período en curso, antes "En curso"). Lo de períodos cerrados está en "Morosos".

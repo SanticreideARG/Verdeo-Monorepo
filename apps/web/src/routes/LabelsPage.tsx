@@ -18,7 +18,7 @@ import { DashboardFailed, DashboardLoading } from '../components/DashboardStatus
 import { PeriodPicker } from '../components/PeriodPicker.js';
 import { RunFilter } from '../components/RunFilter.js';
 import { openPrintable } from '../lib/openPrintable.js';
-import { apiRequest } from '../lib/api.js';
+import { apiRequest, storedOperatingSiteId } from '../lib/api.js';
 import { errorMessage, type LabelSettings, type WeeklyMenu } from '../lib/operations.js';
 import { currentPeriod, periodsFromMenus, type Period } from '../lib/periods.js';
 import {
@@ -235,6 +235,7 @@ export function LabelsPage() {
     if (menusResponse.ok) {
       const list = periodsFromMenus(
         ((await menusResponse.json()) as { items: WeeklyMenu[] }).items,
+        storedOperatingSiteId(),
       );
       setPeriods(list);
       setCycleId((current) => current || (startingPeriod(list)?.id ?? ''));

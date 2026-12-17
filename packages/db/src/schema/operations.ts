@@ -357,6 +357,12 @@ export const salesCycleSiteDates = pgTable(
     openAt: timestamp('open_at', { withTimezone: true }),
     partialKitchenCutoffAt: timestamp('partial_kitchen_cutoff_at', { withTimezone: true }),
     closeAt: timestamp('close_at', { withTimezone: true }),
+    /*
+     * Cuándo se cerró a mano el período en esta ciudad (2026-12-17): cada cocina cierra en su
+     * momento. Null es que sigue abierto acá, salvo que la semana entera esté cerrada
+     * (`sales_cycles.status`), que vale para todas.
+     */
+    closedAt: timestamp('closed_at', { withTimezone: true }),
     updatedByUserId: uuid('updated_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),

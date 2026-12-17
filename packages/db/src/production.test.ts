@@ -748,6 +748,110 @@ describe('stock por ciudad', () => {
   });
 });
 
+/* Cada cocina cierra en su momento (2026-12-17): cerrar una trababa los pedidos de todas. */
+describe('cerrar el período por ciudad', () => {
+  const OTHER = 'a0000000-0000-4000-8000-000000000010';
+  const MENU_SITE = 'e0000000-0000-4000-8000-000000000002';
+  const MENU_OTHER = 'e0000000-0000-4000-8000-000000000003';
+  const ORDER_SITE = '0a000000-0000-4000-8000-000000000001';
+  const ORDER_OTHER = '0a000000-0000-4000-8000-000000000002';
+  const twoCities = () =>
+    seededService(`
+      update sales_cycles set status = 'OPEN', close_at = '2099-08-26T22:00:00Z';
+      insert into operating_sites (id, slug, display_name, order_prefix)
+      values ('${OTHER}', 'salta', 'Salta', 'SLA');
+      -- Una ciudad que no usa este período: no tiene que cerrarlo para que la semana termine.
+      insert into operating_sites (id, slug, display_name, order_prefix)
+      values ('a0000000-0000-4000-8000-000000000011', 'jujuy', 'Jujuy', 'JUJ');
+      insert into weekly_menus (id, sales_cycle_id, operating_site_id, status) values
+        ('${MENU_SITE}', '${CYCLE}', '${SITE}', 'PUBLISHED'),
+        ('${MENU_OTHER}', '${CYCLE}', '${OTHER}', 'PUBLISHED');
+      insert into orders (id, public_number, customer_id, sales_cycle_id, weekly_menu_id, source,
+                          status, delivery_date, delivery_address_snapshot, payment_expectation,
+                          total_minor, operating_site_id)
+      values ('${ORDER_OTHER}', 'SLA-00001', '${CUSTOMER}', '${CYCLE}', '${MENU_OTHER}', 'manual',
+              'CONFIRMED', '2026-08-26', 'Calle 2', 'transferencia', 100000, '${OTHER}');
+    `);
+  const statuses = async (service: PostgresOperationsService) =>
+    new Map((await service.listMenus()).map((menu) => [menu.id, menu.cycle.status]));
+  const editKitchen = (service: PostgresOperationsService, orderId: string) =>
+    service.updateOrder(orderId, { dietaryInstructions: ['sin sal'] }, false, context);
+  const debt = async (service: PostgresOperationsService) =>
+    (await service.listReceivables({ operatingSiteId: null })).items
+      .flatMap((item) => item.orders.map((entry) => entry.publicNumber))
+      .sort();
+
+  it('cerrar una ciudad no traba los pedidos, la planilla ni la deuda de otra', async () => {
+    const service = await twoCities();
+    const closed = await service.setCycleClosed(CYCLE, true, context, SITE);
+    expect(closed.status).toBe('CLOSED');
+
+    const seen = await statuses(service);
+    expect(seen.get(MENU_SITE)).toBe('CLOSED');
+    expect(seen.get(MENU_OTHER)).toBe('OPEN');
+    expect(seen.get(MENU)).toBe('OPEN');
+    const menu = (await service.listMenus()).find((item) => item.id === MENU_OTHER);
+    expect(menu?.cycle.closedSites).toEqual([{ id: SITE, name: 'Cipolletti' }]);
+
+    await expect(editKitchen(service, ORDER_SITE)).rejects.toThrow('El período ya cerró');
+    await editKitchen(service, ORDER_OTHER);
+
+    expect((await service.kitchenSummary(CYCLE, SITE)).frozenAt).not.toBeNull();
+    expect((await service.kitchenSummary(CYCLE, OTHER)).frozenAt).toBeNull();
+    expect((await service.kitchenSummary(CYCLE)).frozenAt).toBeNull();
+    expect((await service.cycleReport(CYCLE, SITE)).cycle.status).toBe('CLOSED');
+    expect((await service.cycleReport(CYCLE, OTHER)).cycle.status).toBe('OPEN');
+    expect(await debt(service)).toEqual(['CIP-00001']);
+  });
+
+  it('sólo pasa a stock lo de la ciudad que cierra; al cerrar la última termina la semana', async () => {
+    const service = await twoCities();
+    for (const site of [SITE, OTHER])
+      await service.setProductionStock(
+        CYCLE,
+        site,
+        [{ familyName: 'Keto', quantityUnits: 2, variantName: '250' }],
+        context,
+      );
+
+    const first = await service.setCycleClosed(CYCLE, true, context, SITE);
+    expect(first.stockLots.map((lot) => [lot.operatingSiteName, lot.quantityUnits])).toEqual([
+      ['Cipolletti', 2],
+    ]);
+    const second = await service.setCycleClosed(CYCLE, true, context, OTHER);
+    expect(second.stockLots.map((lot) => [lot.operatingSiteName, lot.quantityUnits])).toEqual([
+      ['Salta', 2],
+    ]);
+
+    expect((await statuses(service)).get(MENU)).toBe('CLOSED');
+    expect((await service.kitchenSummary(CYCLE)).frozenAt).not.toBeNull();
+    expect(await debt(service)).toEqual(['CIP-00001', 'SLA-00001']);
+  });
+
+  it('reabrir una ciudad de una semana cerrada entera deja cerradas las demás', async () => {
+    const service = await twoCities();
+    await service.setCycleClosed(CYCLE, true, context);
+    await service.setCycleClosed(CYCLE, false, context, OTHER);
+
+    const seen = await statuses(service);
+    expect(seen.get(MENU_SITE)).toBe('CLOSED');
+    expect(seen.get(MENU_OTHER)).toBe('OPEN');
+    await editKitchen(service, ORDER_OTHER);
+    await expect(editKitchen(service, ORDER_SITE)).rejects.toThrow('El período ya cerró');
+
+    // Sin ciudad, se reabren todas.
+    await service.setCycleClosed(CYCLE, false, context);
+    expect([...(await statuses(service)).values()]).toEqual(['OPEN', 'OPEN', 'OPEN']);
+  });
+
+  it('una ciudad que no existe no cierra nada', async () => {
+    const service = await twoCities();
+    await expect(
+      service.setCycleClosed(CYCLE, true, context, 'a0000000-0000-4000-8000-0000000000ff'),
+    ).rejects.toThrow('No se encontró la ciudad');
+  });
+});
+
 describe('la ficha del cliente', () => {
   it('trae lo que llevó cada pedido, con su período', async () => {
     const service = await seededService();

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { apiRequest } from '../lib/api.js';
 import { formatDay, formatDayLong } from '../lib/dates.js';
-import { errorMessage, formatMoney, type WeeklyMenu } from '../lib/operations.js';
+import { cycleStatusIn, errorMessage, formatMoney, type WeeklyMenu } from '../lib/operations.js';
 
 type Preview =
   | { closed: true; cycleAlias: string; cycleId: string; periodsBack: number }
@@ -56,7 +56,7 @@ export function periodChoices(
       closeAt: dates.closeAt,
       id: menu.cycle.id,
       openAt: dates.openAt,
-      status: menu.cycle.status,
+      status: cycleStatusIn(menu.cycle, operatingSiteId),
     });
   }
   const ordered = [...byId.values()].sort((left, right) => right.openAt.localeCompare(left.openAt));
@@ -139,6 +139,8 @@ export function MovePeriodDialog({
     setWorking(true);
     const response = await apiRequest(`/api/v1/production/${preview.cycleId}/closed`, {
       body: JSON.stringify({ closed: false }),
+      // Se reabre sólo en la ciudad del pedido, sea o no la elegida arriba.
+      ...(operatingSiteId ? { headers: { 'x-verdeo-site': operatingSiteId } } : {}),
       method: 'POST',
       notify: false,
     });

@@ -163,7 +163,13 @@ import {
   syncPaidFromParts,
 } from './payment-parts.js';
 import { PostgresAuditSink } from './postgres-audit-sink.js';
-import { owedMinorSql, owingSql, receivableSql, upcomingSql } from './receivables-sql.js';
+import {
+  closedPeriodSql,
+  owedMinorSql,
+  owingSql,
+  receivableSql,
+  upcomingSql,
+} from './receivables-sql.js';
 import { zoneLabelSql } from './zone-label-sql.js';
 import { statsEvents } from './stats-events.js';
 import { statsPeriods } from './stats-periods.js';
@@ -5573,7 +5579,14 @@ export class PostgresOperationsService {
      */
     const siteDates = await this.allSiteDates();
     const citiesWithOwnDates = new Map<string, string[]>();
+    // Las ciudades que ya cerraron cada semana (2026-12-17).
+    const closedSites = new Map<string, { id: string; name: string }[]>();
     for (const row of siteDates.values()) {
+      if (row.closedAt)
+        closedSites.set(row.cycleId, [
+          ...(closedSites.get(row.cycleId) ?? []),
+          { id: row.operatingSiteId, name: row.operatingSiteName },
+        ]);
       const menu = menuRows.find((candidate) => candidate.cycleId === row.cycleId);
       if (!menu) continue;
       const { ownDates } = withSiteDates(menu, row);
@@ -5606,8 +5619,15 @@ export class PostgresOperationsService {
             menu.operatingSiteId === null
               ? [...(citiesWithOwnDates.get(menu.cycleId) ?? [])].sort()
               : [],
-          status: menu.cycleStatus,
+          closedSites: [...(closedSites.get(menu.cycleId) ?? [])].sort((a, b) =>
+            a.name.localeCompare(b.name),
+          ),
+          // El de la ciudad de este menú: cerrado si cerró ella, aunque otras sigan abiertas.
+          status: closedSites.get(menu.cycleId)?.some((site) => site.id === menu.operatingSiteId)
+            ? 'CLOSED'
+            : menu.cycleStatus,
           week,
+          weekStatus: menu.cycleStatus,
         },
         id: menu.id,
         // Sin fila de ajustes vale el mismo valor que la tabla, para que una ciudad sin configurar
@@ -6109,8 +6129,17 @@ export class PostgresOperationsService {
               existing[field].getTime() === requested[field].getTime() ? null : requested[field];
           }
           if (CYCLE_DATE_FIELDS.every((field) => own[field] === null)) {
+            await transaction.delete(salesCycleSiteDates).where(
+              and(
+                eq(salesCycleSiteDates.salesCycleId, existing.salesCycleId),
+                eq(salesCycleSiteDates.operatingSiteId, existing.operatingSiteId),
+                // Una ciudad ya cerrada conserva su fila: sólo se le van las fechas propias.
+                isNull(salesCycleSiteDates.closedAt),
+              ),
+            );
             await transaction
-              .delete(salesCycleSiteDates)
+              .update(salesCycleSiteDates)
+              .set({ ...own, updatedAt: new Date() })
               .where(
                 and(
                   eq(salesCycleSiteDates.salesCycleId, existing.salesCycleId),
@@ -6244,13 +6273,25 @@ export class PostgresOperationsService {
     return this.database
       .transaction(async (transaction) => {
         const [menu] = await transaction
-          .select({ cycleAlias: salesCycles.alias, cycleStatus: salesCycles.status })
+          .select({
+            cycleAlias: salesCycles.alias,
+            cycleId: salesCycles.id,
+            cycleStatus: salesCycles.status,
+            operatingSiteId: weeklyMenus.operatingSiteId,
+          })
           .from(weeklyMenus)
           .innerJoin(salesCycles, eq(salesCycles.id, weeklyMenus.salesCycleId))
           .where(eq(weeklyMenus.id, menuId))
           .limit(1);
         if (!menu) throw new OperationsNotFoundError('No se encontró el menú semanal');
-        if (menu.cycleStatus === 'CLOSED') {
+        if (
+          await this.cycleClosedIn(
+            transaction,
+            menu.cycleId,
+            menu.operatingSiteId,
+            menu.cycleStatus,
+          )
+        ) {
           throw new OperationsConflictError(
             `"${menu.cycleAlias}" ya está cerrado: ese precio es lo que se cobró y no se edita.`,
           );
@@ -6368,19 +6409,125 @@ export class PostgresOperationsService {
    *
    * Reabrir existe por la misma razón: si se cerró de más, tiene que haber vuelta atrás. Las dos
    * direcciones se auditan.
+   *
+   * Cada cocina cierra en su momento (2026-12-17): con `operatingSiteId` se cierra o se reabre sólo
+   * esa ciudad; sin ciudad, todas. La semana entera queda cerrada (`sales_cycles.status`) cuando ya
+   * no queda ninguna ciudad abierta, así que "CLOSED" en la semana siempre quiere decir todas.
    */
-  public async setCycleClosed(cycleId: string, closed: boolean, context: OperationsContext) {
-    const result = await this.closeOrReopenCycle(cycleId, closed, context);
-    if (closed) {
-      const sites = await this.database.select({ id: operatingSites.id }).from(operatingSites);
-      for (const siteId of [null, ...sites.map((site) => site.id)]) {
-        await this.freezeKitchenSheet(cycleId, siteId, context.actorUserId ?? null);
-      }
-    }
+  public async setCycleClosed(
+    cycleId: string,
+    closed: boolean,
+    context: OperationsContext,
+    operatingSiteId: string | null = null,
+  ) {
+    const { freeze, ...result } = await this.closeOrReopenCycle(
+      cycleId,
+      closed,
+      context,
+      operatingSiteId,
+    );
+    // Sólo lo que se cerró ahora: la planilla de una ciudad ya cerrada queda como estaba.
+    for (const siteId of freeze)
+      await this.freezeKitchenSheet(cycleId, siteId, context.actorUserId ?? null);
     return result;
   }
 
-  private async closeOrReopenCycle(cycleId: string, closed: boolean, context: OperationsContext) {
+  /** Marca el período como cerrado (o abierto, con null) en esas ciudades. */
+  private async markSitesClosed(
+    transaction: DatabaseTransaction,
+    cycleId: string,
+    siteIds: readonly string[],
+    closedAt: Date | null,
+    context: OperationsContext,
+  ) {
+    if (siteIds.length === 0) return;
+    const updatedByUserId = context.actorUserId ?? null;
+    // Abrir no crea filas: una ciudad sin fila ya está abierta.
+    if (closedAt === null) {
+      await transaction
+        .update(salesCycleSiteDates)
+        .set({ closedAt: null, updatedAt: new Date(), updatedByUserId })
+        .where(
+          and(
+            eq(salesCycleSiteDates.salesCycleId, cycleId),
+            inArray(salesCycleSiteDates.operatingSiteId, [...siteIds]),
+          ),
+        );
+      return;
+    }
+    await transaction
+      .insert(salesCycleSiteDates)
+      .values(
+        siteIds.map((operatingSiteId) => ({
+          closedAt,
+          operatingSiteId,
+          salesCycleId: cycleId,
+          updatedByUserId,
+        })),
+      )
+      .onConflictDoUpdate({
+        set: { closedAt, updatedAt: new Date(), updatedByUserId },
+        target: [salesCycleSiteDates.salesCycleId, salesCycleSiteDates.operatingSiteId],
+      });
+  }
+
+  /** Reabre una ciudad. Si estaba cerrada la semana entera, las demás siguen cerradas. */
+  private async reopenSite(
+    transaction: DatabaseTransaction,
+    cycleId: string,
+    operatingSiteId: string,
+    weekClosed: boolean,
+    context: OperationsContext,
+  ) {
+    if (weekClosed) {
+      const others = await transaction
+        .select({ id: operatingSites.id })
+        .from(operatingSites)
+        .where(ne(operatingSites.id, operatingSiteId));
+      await this.markSitesClosed(
+        transaction,
+        cycleId,
+        others.map((site) => site.id),
+        new Date(),
+        context,
+      );
+      await transaction
+        .update(salesCycles)
+        .set({ status: 'OPEN', updatedAt: new Date() })
+        .where(eq(salesCycles.id, cycleId));
+    }
+    await this.markSitesClosed(transaction, cycleId, [operatingSiteId], null, context);
+  }
+
+  /**
+   * Las ciudades que participan de un período: las activas con menú propio o con pedidos. Si el
+   * período sólo tiene la semana general, todas las activas. Una ciudad que no lo usa no tiene que
+   * cerrarlo para que la semana termine.
+   */
+  private async cycleSiteIds(transaction: DatabaseTransaction, cycleId: string) {
+    const active = await transaction
+      .select({ id: operatingSites.id })
+      .from(operatingSites)
+      .where(eq(operatingSites.active, true));
+    const withMenu = await transaction
+      .selectDistinct({ id: weeklyMenus.operatingSiteId })
+      .from(weeklyMenus)
+      .where(and(eq(weeklyMenus.salesCycleId, cycleId), isNotNull(weeklyMenus.operatingSiteId)));
+    if (withMenu.length === 0) return active.map((site) => site.id);
+    const withOrders = await transaction
+      .selectDistinct({ id: orders.operatingSiteId })
+      .from(orders)
+      .where(and(eq(orders.salesCycleId, cycleId), ne(orders.status, 'CANCELLED')));
+    const used = new Set([...withMenu, ...withOrders].map((row) => row.id));
+    return active.map((site) => site.id).filter((id) => used.has(id));
+  }
+
+  private async closeOrReopenCycle(
+    cycleId: string,
+    closed: boolean,
+    context: OperationsContext,
+    operatingSiteId: string | null,
+  ) {
     return this.database
       .transaction(async (transaction) => {
         const [current] = await transaction
@@ -6392,14 +6539,73 @@ export class PostgresOperationsService {
           })
           .from(salesCycles)
           .where(eq(salesCycles.id, cycleId))
+          // Dos ciudades que cierran a la vez: la segunda ve a la primera y cierra la semana.
+          .for('update')
           .limit(1);
         if (!current) throw new OperationsNotFoundError('No se encontró el período de venta');
 
+        const allSites = await transaction
+          .select({ id: operatingSites.id, name: operatingSites.displayName })
+          .from(operatingSites)
+          .orderBy(asc(operatingSites.createdAt));
+        const sites = operatingSiteId
+          ? allSites.filter((site) => site.id === operatingSiteId)
+          : allSites;
+        if (operatingSiteId && sites.length === 0)
+          throw new OperationsNotFoundError('No se encontró la ciudad');
+
+        const weekWasClosed = current.status === 'CLOSED';
+        const closedBefore = new Set(
+          (
+            await transaction
+              .select({ id: salesCycleSiteDates.operatingSiteId })
+              .from(salesCycleSiteDates)
+              .where(
+                and(
+                  eq(salesCycleSiteDates.salesCycleId, cycleId),
+                  isNotNull(salesCycleSiteDates.closedAt),
+                ),
+              )
+          ).map((row) => row.id),
+        );
+        const closingNow = closed
+          ? sites.filter((site) => !weekWasClosed && !closedBefore.has(site.id))
+          : [];
+        // La semana termina al cerrarla entera, o al cerrar la última ciudad que quedaba abierta.
+        const stillOpen =
+          closed && operatingSiteId
+            ? (await this.cycleSiteIds(transaction, cycleId)).filter(
+                (id) => id !== operatingSiteId && !closedBefore.has(id),
+              )
+            : [];
+        const weekClosed = closed && (weekWasClosed || stillOpen.length === 0);
+
+        if (closed) {
+          await this.markSitesClosed(
+            transaction,
+            cycleId,
+            closingNow.map((site) => site.id),
+            new Date(),
+            context,
+          );
+          if (weekClosed)
+            await transaction
+              .update(salesCycles)
+              .set({ status: 'CLOSED', updatedAt: new Date() })
+              .where(eq(salesCycles.id, cycleId));
+        } else if (operatingSiteId) {
+          await this.reopenSite(transaction, cycleId, operatingSiteId, weekWasClosed, context);
+        } else {
+          await transaction
+            .update(salesCycleSiteDates)
+            .set({ closedAt: null, updatedAt: new Date() })
+            .where(eq(salesCycleSiteDates.salesCycleId, cycleId));
+          await transaction
+            .update(salesCycles)
+            .set({ status: 'OPEN', updatedAt: new Date() })
+            .where(eq(salesCycles.id, cycleId));
+        }
         const status = closed ? 'CLOSED' : 'OPEN';
-        await transaction
-          .update(salesCycles)
-          .set({ status, updatedAt: new Date() })
-          .where(eq(salesCycles.id, cycleId));
 
         /*
          * Al cerrar, lo que quedó sin vender se da de baja solo.
@@ -6466,20 +6672,19 @@ export class PostgresOperationsService {
                 variantName: row.variantName,
               });
           };
-          // Primero el stock de cada ciudad, a un lote en esa ciudad (STOCK_POR_CIUDAD_PLAN.md).
-          const sites = await transaction
-            .select({ id: operatingSites.id, name: operatingSites.displayName })
-            .from(operatingSites)
-            .orderBy(asc(operatingSites.createdAt));
+          // Primero el stock de cada ciudad que cierra, a un lote en esa ciudad
+          // (STOCK_POR_CIUDAD_PLAN.md). Lo de una que sigue abierta todavía se está vendiendo.
           for (const site of sites) {
             const rows = await this.surplusRows(transaction, cycleId, site.id);
             for (const row of rows.values()) if (row.disponible > 0) await carry(row, site);
           }
           // Lo que sobra sin ser stock de ninguna ciudad (se cocinó de más): a la ciudad que más
           // vendió esa variedad, como antes.
-          const rest = [...(await this.surplusRows(transaction, cycleId)).values()].filter(
-            (row) => row.disponible > 0,
-          );
+          const rest = weekClosed
+            ? [...(await this.surplusRows(transaction, cycleId)).values()].filter(
+                (row) => row.disponible > 0,
+              )
+            : [];
           if (rest.length > 0) {
             const siteOf = await this.leftoverSite(transaction, cycleId);
             for (const row of rest) {
@@ -6495,17 +6700,33 @@ export class PostgresOperationsService {
           action: closed ? 'sales_cycle.closed' : 'sales_cycle.reopened',
           actor: auditActor(context),
           after: { status, stockLotUnits: carried },
-          before: { status: current.status },
+          before: {
+            status:
+              weekWasClosed || (operatingSiteId && closedBefore.has(operatingSiteId))
+                ? 'CLOSED'
+                : current.status,
+          },
           correlationId: context.correlationId,
           entityId: cycleId,
           entityType: 'sales_cycle',
-          metadata: { alias: current.alias },
+          // Qué ciudad: sin ella, fueron todas.
+          metadata: {
+            alias: current.alias,
+            ...(operatingSiteId
+              ? { operatingSiteId, operatingSiteName: sites[0]?.name ?? null }
+              : {}),
+          },
           requestId: context.requestId,
           source: context.source,
         });
 
         return {
           alias: current.alias,
+          // Qué planillas congelar: las de las ciudades que cerraron y, al terminar, la de todas.
+          freeze: [
+            ...closingNow.map((site) => site.id),
+            ...(weekClosed && !weekWasClosed ? [null] : []),
+          ],
           id: cycleId,
           status,
           // Lo que pasó al stock de períodos anteriores, para avisarlo al cerrar.
@@ -6518,8 +6739,14 @@ export class PostgresOperationsService {
   public async publishMenu(menuId: string, context: OperationsContext) {
     await this.database.transaction(async (transaction) => {
       const [current] = await transaction
-        .select({ salesCycleId: weeklyMenus.salesCycleId, status: weeklyMenus.status })
+        .select({
+          cycleStatus: salesCycles.status,
+          operatingSiteId: weeklyMenus.operatingSiteId,
+          salesCycleId: weeklyMenus.salesCycleId,
+          status: weeklyMenus.status,
+        })
         .from(weeklyMenus)
+        .innerJoin(salesCycles, eq(salesCycles.id, weeklyMenus.salesCycleId))
         .where(eq(weeklyMenus.id, menuId))
         .limit(1);
       if (!current) throw new OperationsNotFoundError('No se encontró el menú semanal');
@@ -6531,6 +6758,15 @@ export class PostgresOperationsService {
         .update(weeklyMenus)
         .set({ publishedAt, status: 'PUBLISHED', updatedAt: publishedAt })
         .where(eq(weeklyMenus.id, menuId));
+      // Publicar el menú de una ciudad abre esa ciudad; las que ya cerraron siguen cerradas.
+      if (current.operatingSiteId)
+        await this.reopenSite(
+          transaction,
+          current.salesCycleId,
+          current.operatingSiteId,
+          current.cycleStatus === 'CLOSED',
+          context,
+        );
       await transaction
         .update(salesCycles)
         .set({ status: 'OPEN', updatedAt: publishedAt })
@@ -7205,7 +7441,14 @@ export class PostgresOperationsService {
         current.operatingSiteId,
         current.closeAt,
       );
-      const cycleLocked = current.cycleStatus === 'CLOSED' || new Date() >= closeAt;
+      const cycleLocked =
+        new Date() >= closeAt ||
+        (await this.cycleClosedIn(
+          transaction,
+          current.salesCycleId,
+          current.operatingSiteId,
+          current.cycleStatus,
+        ));
       if (changesComposition && cycleLocked && !allowCycleOverride) {
         throw new OperationsConflictError(
           'El período ya cerró: cambiar lo que se cocina en este pedido requiere autorización',
@@ -8468,9 +8711,7 @@ export class PostgresOperationsService {
       .where(
         and(
           owingSql(),
-          input.orderIds
-            ? inArray(orders.id, [...input.orderIds])
-            : eq(salesCycles.status, 'CLOSED'),
+          input.orderIds ? inArray(orders.id, [...input.orderIds]) : closedPeriodSql(),
           input.customerId ? eq(orders.customerId, input.customerId) : undefined,
           input.cycleId ? eq(orders.salesCycleId, input.cycleId) : undefined,
           upTo ? lte(salesCycles.openAt, upTo.openAt) : undefined,
@@ -8749,12 +8990,21 @@ export class PostgresOperationsService {
    * una venta. Se arma al momento: refleja los cobros registrados hasta ahora.
    */
   public async cycleReport(cycleId: string, operatingSiteId?: string | null) {
-    const [cycle] = await this.database
+    const [week] = await this.database
       .select({ alias: salesCycles.alias, id: salesCycles.id, status: salesCycles.status })
       .from(salesCycles)
       .where(eq(salesCycles.id, cycleId))
       .limit(1);
-    if (!cycle) throw new OperationsNotFoundError('No se encontró el período de venta');
+    if (!week) throw new OperationsNotFoundError('No se encontró el período de venta');
+    // El estado en la ciudad del informe, que puede haber cerrado antes que las otras.
+    const cycle = (await this.cycleClosedIn(
+      this.database,
+      cycleId,
+      operatingSiteId ?? null,
+      week.status,
+    ))
+      ? { ...week, status: 'CLOSED' }
+      : week;
     const scope = and(
       eq(orders.salesCycleId, cycleId),
       notStockCustomer,
@@ -10285,7 +10535,9 @@ export class PostgresOperationsService {
             : and(gt(salesCycles.openAt, order.openAt), lte(salesCycles.openAt, previous.openAt)),
         );
       const periodsBack = (backwards ? 1 : -1) * Math.max(1, between?.count ?? 1);
-      if (previous.status === 'CLOSED') {
+      if (
+        await this.cycleClosedIn(transaction, previous.id, order.operatingSiteId, previous.status)
+      ) {
         if (preview)
           return {
             closed: true as const,
@@ -10836,7 +11088,14 @@ export class PostgresOperationsService {
         current.operatingSiteId,
         current.closeAt,
       );
-      const cycleLocked = current.cycleStatus === 'CLOSED' || new Date() >= closeAt;
+      const cycleLocked =
+        new Date() >= closeAt ||
+        (await this.cycleClosedIn(
+          transaction,
+          current.salesCycleId,
+          current.operatingSiteId,
+          current.cycleStatus,
+        ));
       /*
        * El motivo de una cancelación es el que se eligió de la lista, más el detalle si lo hay.
        *
@@ -11357,11 +11616,12 @@ export class PostgresOperationsService {
     executor: Pick<Database, 'select'>,
     cycleId: string,
     operatingSiteId: string | null,
-  ): Promise<OwnCycleDates | undefined> {
+  ): Promise<(OwnCycleDates & { closedAt: Date | null }) | undefined> {
     if (!operatingSiteId) return undefined;
     const [row] = await executor
       .select({
         closeAt: salesCycleSiteDates.closeAt,
+        closedAt: salesCycleSiteDates.closedAt,
         openAt: salesCycleSiteDates.openAt,
         partialKitchenCutoffAt: salesCycleSiteDates.partialKitchenCutoffAt,
       })
@@ -11374,6 +11634,20 @@ export class PostgresOperationsService {
       )
       .limit(1);
     return row;
+  }
+
+  /**
+   * Si un período está cerrado para una ciudad (2026-12-17): porque cerró ella o porque cerró la
+   * semana entera. Sin ciudad, sólo lo segundo: con una abierta, la semana sigue.
+   */
+  private async cycleClosedIn(
+    executor: Pick<Database, 'select'>,
+    cycleId: string,
+    operatingSiteId: string | null,
+    weekStatus: string,
+  ) {
+    if (weekStatus === 'CLOSED') return true;
+    return Boolean((await this.siteDatesOf(executor, cycleId, operatingSiteId))?.closedAt);
   }
 
   /** El cierre de una semana en una ciudad: el propio, o el de la semana. */
@@ -11391,6 +11665,7 @@ export class PostgresOperationsService {
     const rows = await executor
       .select({
         closeAt: salesCycleSiteDates.closeAt,
+        closedAt: salesCycleSiteDates.closedAt,
         cycleId: salesCycleSiteDates.salesCycleId,
         openAt: salesCycleSiteDates.openAt,
         operatingSiteId: salesCycleSiteDates.operatingSiteId,
@@ -11426,7 +11701,11 @@ export class PostgresOperationsService {
       .from(salesCycles)
       .where(eq(salesCycles.id, cycleId))
       .limit(1);
-    if (cycle?.status !== 'CLOSED') return null;
+    if (
+      !cycle ||
+      !(await this.cycleClosedIn(this.database, cycleId, operatingSiteId, cycle.status))
+    )
+      return null;
     const [sheet] = await this.database
       .select({ createdAt: kitchenSheets.createdAt, report: kitchenSheets.report })
       .from(kitchenSheets)

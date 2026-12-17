@@ -1,4 +1,4 @@
-import type { WeeklyMenu } from './operations.js';
+import { cycleStatusIn, type WeeklyMenu } from './operations.js';
 
 export interface Period {
   alias: string;
@@ -14,8 +14,14 @@ export interface Period {
  * No hay un endpoint de ciclos y no hace falta: todo pedido referencia un menú, así que un ciclo sin
  * menú tampoco tiene pedidos. Los menús vienen uno por ciudad, y acá interesa el ciclo, así que se
  * deduplican por `cycle.id`.
+ *
+ * El estado es el de la ciudad elegida: cada una cierra en su momento (2026-12-17). Sin ciudad, un
+ * período está cerrado cuando cerraron todas.
  */
-export function periodsFromMenus(menus: readonly WeeklyMenu[]): Period[] {
+export function periodsFromMenus(
+  menus: readonly WeeklyMenu[],
+  operatingSiteId: string | null = null,
+): Period[] {
   const byId = new Map<string, Period>();
   for (const menu of menus) {
     if (!byId.has(menu.cycle.id)) {
@@ -26,7 +32,7 @@ export function periodsFromMenus(menus: readonly WeeklyMenu[]): Period[] {
         closeAt: dates.closeAt,
         id: menu.cycle.id,
         openAt: dates.openAt,
-        status: menu.cycle.status,
+        status: cycleStatusIn(menu.cycle, operatingSiteId),
       });
     }
   }
