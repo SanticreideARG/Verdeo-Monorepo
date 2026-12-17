@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MenuOffering } from './operations.js';
-import { lotsForMenu, stockItemsPayload, type StockLot } from './stockLots.js';
+import { lotsForMenu, lotsWhileEditing, stockItemsPayload, type StockLot } from './stockLots.js';
 
 const lot = (overrides: Partial<StockLot> = {}): StockLot => ({
   available: 2,
@@ -68,5 +68,17 @@ describe('stockItemsPayload', () => {
       { offeringId: 'o1', quantityUnits: 2, stockLotId: 'l1' },
     ]);
     expect(stockItemsPayload(new Map(), matched)).toEqual([]);
+  });
+});
+
+describe('lotsWhileEditing', () => {
+  it('lo que el pedido ya llevaba se puede volver a poner, y lo agregado descuenta', () => {
+    const saved = [{ quantityUnits: 1, stockLotId: 'l1' }];
+    const soldOut = lot({ available: 0 });
+    expect(lotsWhileEditing([soldOut], saved, saved)[0]).toMatchObject({ limit: 1, remaining: 0 });
+    expect(lotsWhileEditing([soldOut], saved, [])[0]).toMatchObject({ limit: 1, remaining: 1 });
+    expect(
+      lotsWhileEditing([lot()], [], [{ quantityUnits: 2, stockLotId: 'l1' }])[0],
+    ).toMatchObject({ limit: 2, remaining: 0 });
   });
 });

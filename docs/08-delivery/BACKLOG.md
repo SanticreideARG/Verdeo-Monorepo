@@ -192,6 +192,12 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Sumar stock a un pedido ya cargado (2026-12-17)
+
+- [x] **Editar pedido:** "Agregar variedad" ofrece también lo ya cocinado de la ciudad del pedido ("Del stock"), con su período y cuántos quedan. Antes había que cancelar y cargar todo de nuevo. El renglón del stock no deja cambiar variedad ni platos, y topa las unidades en lo que queda.
+- [x] **Con el período cerrado** se puede sumar o sacar stock sin autorización (`sameCookedItems`): no cambia lo que se cocina. Cambiar lo demás sigue trabado.
+- [ ] El stock de la semana en curso ("Sale del stock") es del pedido entero y no de un renglón: no se puede mezclar con lo encargado hasta que el período cierra y pasa a lotes.
+
 ## Cada cocina cierra por su cuenta (2026-12-17)
 
 - [x] **Incidente:** "Cerrar período" en Cocina cerraba el período en todas las ciudades aunque hubiera una elegida: el cierre era un solo estado de la semana (`sales_cycles.status`). Trababa los pedidos de las que seguían trabajando, congelaba su planilla, pasaba su stock a lotes y volvía deuda lo que no habían cobrado.

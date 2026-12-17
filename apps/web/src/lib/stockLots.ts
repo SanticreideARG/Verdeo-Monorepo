@@ -43,6 +43,8 @@ const sizeKey = (value: string) => /\d+/.exec(value)?.[0] ?? value.trim();
 export function lotsForMenu(
   lots: readonly StockLot[],
   offerings: readonly MenuOffering[],
+  /** Al editar: también los agotados, porque pueden estarlo por el propio pedido. */
+  includeSoldOut = false,
 ): (StockLot & { offeringId: string })[] {
   return lots.flatMap((lot) => {
     // Un Intuitivo del stock se vende con el Intuitivo de este menú, del mismo tamaño.
@@ -55,7 +57,7 @@ export function lotsForMenu(
             familyKey(candidate.familyName) === familyKey(lot.familyName)) &&
         sizeKey(candidate.variantName) === sizeKey(lot.variantName),
     );
-    return offering && lot.available > 0 && !lot.expired
+    return offering && (lot.available > 0 || includeSoldOut) && !lot.expired
       ? [{ ...lot, offeringId: offering.id }]
       : [];
   });
@@ -76,6 +78,28 @@ export function offeringForStock(
       familyKey(offering.familyName) === familyKey(familyName) &&
       sizeKey(offering.variantName) === sizeKey(variantName),
   );
+}
+
+/**
+ * Lo que queda de cada lote mientras se edita un pedido: lo que el pedido ya llevaba de ese lote
+ * figura como vendido, pero al sacarlo del pedido se puede volver a poner.
+ */
+export function lotsWhileEditing<Lot extends StockLot>(
+  lots: readonly Lot[],
+  saved: readonly { quantityUnits: number; stockLotId?: string | null | undefined }[],
+  current: readonly { quantityUnits: number; stockLotId?: string | null | undefined }[],
+): (Lot & { limit: number; remaining: number })[] {
+  const units = (items: typeof saved, lotId: string) =>
+    items.reduce((sum, item) => sum + (item.stockLotId === lotId ? item.quantityUnits : 0), 0);
+  return lots.map((lot) => {
+    const limit = lot.available + units(saved, lot.id);
+    return { ...lot, limit, remaining: Math.max(0, limit - units(current, lot.id)) };
+  });
+}
+
+/** "Keto 400 · Diciembre 2", con el nombre adelante si lo cargaron con uno. */
+export function stockLotLabel(lot: StockLot): string {
+  return `${lot.notes ? `${lot.notes} · ` : ''}${lot.familyName.replace(/^men[uú]\s+/i, '')} ${lot.variantName} · ${lot.cycleAlias}`;
 }
 
 /** Los ítems del pedido que salen del stock. */

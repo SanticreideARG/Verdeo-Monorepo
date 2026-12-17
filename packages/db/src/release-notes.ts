@@ -151,6 +151,12 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-17-stock-al-editar',
+    body: `Sumar stock a un pedido ya cargado:
+• Al editar un pedido, "Agregar variedad" muestra también lo ya cocinado que queda en esa ciudad, con su período y cuántos hay.
+• Funciona aunque el período esté cerrado: lo del stock no cambia lo que se cocina.`,
+  },
+  {
     key: '2026-12-17-cierre-por-ciudad',
     body: `Cada cocina cierra por su cuenta:
 • En Cocina → Cierre de pedidos, el período se cierra sólo en la ciudad elegida arriba. Las demás siguen trabajando.

@@ -177,6 +177,44 @@ describe('stock de períodos anteriores (lotes)', () => {
     expect(after).toMatchObject({ available: 1, soldUnits: 3 });
   });
 
+  it('a un pedido ya cargado se le suma stock, también con el período cerrado (2026-12-17)', async () => {
+    const { client, lot, service } = await cerrarConSobrante();
+    const cooked = { offeringId: OFFERING_B, quantityUnits: 1 };
+    const order = await service.createOrder(
+      {
+        ...pedido('2126-10-26'),
+        initialStatus: 'CONFIRMED' as const,
+        items: [cooked],
+        menuId: MENU_B,
+      },
+      contexto,
+    );
+    await client.exec(`update sales_cycles set status = 'CLOSED' where id = '${CYCLE_B}'`);
+
+    const edit = (items: Parameters<typeof service.updateOrder>[1]['items']) =>
+      service.updateOrder(order.id, { items }, false, contexto);
+    const edited = await edit([cooked, { ...cooked, quantityUnits: 2, stockLotId: lot?.id }]);
+    expect(edited.items).toHaveLength(2);
+    expect(edited.totalMinor).toBe(order.totalMinor * 3);
+    expect((await service.listStockLots({ operatingSiteId: SITE }))[0]).toMatchObject({
+      available: 2,
+      soldUnits: 2,
+    });
+
+    // No más de lo que queda: las suyas no cuentan como vendidas a otro.
+    await edit([cooked, { ...cooked, quantityUnits: 4, stockLotId: lot?.id }]);
+    await expect(
+      edit([cooked, { ...cooked, quantityUnits: 5, stockLotId: lot?.id }]),
+    ).rejects.toThrow(/quedan 4/);
+    // Lo que se cocina sigue trabado.
+    await expect(edit([{ ...cooked, quantityUnits: 2 }])).rejects.toThrow(/ya cerró/);
+    // Sacar el stock lo devuelve.
+    await edit([cooked]);
+    expect((await service.listStockLots({ operatingSiteId: SITE }))[0]).toMatchObject({
+      available: 4,
+    });
+  });
+
   it('un lote vencido (más de un mes) no se vende', async () => {
     const { client, lot, service } = await cerrarConSobrante();
     await client.exec(`update stock_lots set expires_at = '2020-01-01T00:00:00Z'`);

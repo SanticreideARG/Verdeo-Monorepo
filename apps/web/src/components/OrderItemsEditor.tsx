@@ -10,6 +10,7 @@ import {
   type PickedDish,
 } from '../lib/operations.js';
 import { estimatedItemsTotalMinor, type IntuitivoLimits } from '../lib/orderCart.js';
+import { lotsWhileEditing, stockLotLabel, type StockLot } from '../lib/stockLots.js';
 import { IntuitivoDishPicker } from './IntuitivoDishPicker.js';
 
 export interface EditableItem {
@@ -20,7 +21,12 @@ export interface EditableItem {
   selectedDishes: PickedDish[];
   /** Del stock de un período anterior: el lote, que se conserva al editar. */
   stockLotId?: string | null;
+  /** De qué período es ese stock, para decirlo en el renglón. */
+  stockAlias?: string | null;
 }
+
+/** Distingue, en el desplegable de agregar, un lote del stock de una variedad del menú. */
+const STOCK_PREFIX = 'stock:';
 
 /** Lo que el PATCH espera; los platos sólo viajan si la variedad es componible. */
 export function toItemPayload(
@@ -35,7 +41,8 @@ export function toItemPayload(
       offeringId: item.offeringId,
       quantityUnits: item.quantityUnits,
       ...(item.stockLotId ? { stockLotId: item.stockLotId } : {}),
-      ...(offering?.composable ? dishesPayload(item.selectedDishes) : {}),
+      // Un Intuitivo del stock lleva los platos del lote: los pone el servidor.
+      ...(offering?.composable && !item.stockLotId ? dishesPayload(item.selectedDishes) : {}),
     };
   });
 }
@@ -49,6 +56,7 @@ export function itemsFromOrder(order: OrderSummary): EditableItem[] {
     offeringId: item.offeringId ?? '',
     quantityUnits: item.quantityUnits,
     selectedDishes: pickedDishes(item),
+    stockAlias: item.stockLot?.cycleAlias ?? null,
     stockLotId: item.stockLot?.id ?? null,
   }));
 }
@@ -68,12 +76,18 @@ export function OrderItemsEditor({
   offerings,
   onChange,
   pricing,
+  savedItems,
+  stockLots,
 }: {
   items: readonly EditableItem[];
   offerings: readonly MenuOffering[];
   onChange: (next: EditableItem[]) => void;
   /** Cómo cobra la ciudad los platos de más, para que el total estimado coincida con el real. */
   pricing: IntuitivoLimits['pricing'];
+  /** Lo que el pedido tiene guardado: lo que ya llevaba del stock no cuenta como vendido a otro. */
+  savedItems: readonly EditableItem[];
+  /** Lo ya cocinado que se puede sumar a este pedido (2026-12-17). */
+  stockLots: readonly (StockLot & { offeringId: string })[];
 }) {
   const [adding, setAdding] = useState('');
 
@@ -81,8 +95,42 @@ export function OrderItemsEditor({
     onChange(items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
   }
 
-  function add(offeringId: string) {
-    if (!offeringId) return;
+  const lots = lotsWhileEditing(stockLots, savedItems, items);
+  const sellable = lots.filter((lot) => lot.remaining > 0);
+
+  /** Una vianda del stock: si el pedido ya lleva de ese lote, suma una al mismo renglón. */
+  function addFromStock(lotId: string) {
+    const lot = sellable.find((candidate) => candidate.id === lotId);
+    if (!lot) return;
+    const same = items.find((item) => item.stockLotId === lotId);
+    if (same) {
+      update(same.key, { quantityUnits: same.quantityUnits + 1 });
+      return;
+    }
+    onChange([
+      ...items,
+      {
+        key: `stock-${lotId}-${String(Date.now())}`,
+        offeringId: lot.offeringId,
+        quantityUnits: 1,
+        selectedDishes: lot.dishes.map((dish) => ({
+          dishName: dish.dishName,
+          familyName: dish.familyName ?? '',
+        })),
+        stockAlias: lot.cycleAlias,
+        stockLotId: lotId,
+      },
+    ]);
+  }
+
+  function add(choice: string) {
+    if (!choice) return;
+    if (choice.startsWith(STOCK_PREFIX)) {
+      addFromStock(choice.slice(STOCK_PREFIX.length));
+      setAdding('');
+      return;
+    }
+    const offeringId = choice;
     onChange([
       ...items,
       {
@@ -118,36 +166,59 @@ export function OrderItemsEditor({
     <div className="items-editor">
       {items.map((item) => {
         const offering = offerings.find((candidate) => candidate.id === item.offeringId);
+        const limit = item.stockLotId
+          ? lots.find((lot) => lot.id === item.stockLotId)?.limit
+          : undefined;
         return (
           <article className="items-editor-row" key={item.key}>
-            <label className="field">
-              Variedad
-              <select
-                onChange={(event) =>
-                  // Cambiar de variedad limpia los platos: los de un Intuitivo no significan nada
-                  // pegados a una variedad fija, y arrastrarlos escondería una elección vieja.
-                  update(item.key, { offeringId: event.target.value, selectedDishes: [] })
-                }
-                value={item.offeringId}
-              >
-                <option disabled value="">
-                  Elegir variedad
-                </option>
-                {offerings.map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.familyName} {candidate.sizeName} ·{' '}
-                    {formatMoney(candidate.unitPriceMinor, candidate.currency)}
+            {item.stockLotId ? (
+              // Lo del stock ya está cocinado: no se le cambia la variedad ni los platos.
+              <div className="field">
+                Del stock
+                <p className="field-static">
+                  {offering ? `${offering.familyName} ${offering.sizeName}` : 'Menú'}
+                  {item.stockAlias ? ` · ${item.stockAlias}` : ''}
+                  {offering && !offering.composable
+                    ? ` · ${formatMoney(offering.unitPriceMinor, offering.currency)}`
+                    : ''}
+                </p>
+              </div>
+            ) : (
+              <label className="field">
+                Variedad
+                <select
+                  onChange={(event) =>
+                    // Cambiar de variedad limpia los platos: los de un Intuitivo no significan nada
+                    // pegados a una variedad fija, y arrastrarlos escondería una elección vieja.
+                    update(item.key, { offeringId: event.target.value, selectedDishes: [] })
+                  }
+                  value={item.offeringId}
+                >
+                  <option disabled value="">
+                    Elegir variedad
                   </option>
-                ))}
-              </select>
-            </label>
+                  {offerings.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.familyName} {candidate.sizeName} ·{' '}
+                      {formatMoney(candidate.unitPriceMinor, candidate.currency)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <label className="field items-editor-quantity">
               Unidades
               <input
+                max={limit}
                 min={1}
                 onChange={(event) =>
-                  update(item.key, { quantityUnits: Math.max(1, Number(event.target.value) || 1) })
+                  update(item.key, {
+                    quantityUnits: Math.min(
+                      limit ?? Number.POSITIVE_INFINITY,
+                      Math.max(1, Number(event.target.value) || 1),
+                    ),
+                  })
                 }
                 type="number"
                 value={item.quantityUnits}
@@ -162,14 +233,17 @@ export function OrderItemsEditor({
               Quitar
             </button>
 
-            {offering?.composable ? (
+            {item.stockLotId && item.selectedDishes.length > 0 ? (
+              <p className="items-editor-dishes text-sm text-ink-muted">
+                {item.selectedDishes.map((dish) => dish.dishName).join(' · ')}
+              </p>
+            ) : offering?.composable && !item.stockLotId ? (
               <div className="items-editor-dishes">
                 <p className="text-sm text-ink-muted">
                   Platos del Menú especial — {item.selectedDishes.length} de{' '}
                   {offering?.mealsPerUnit ?? 5}
                 </p>
-                {/* Lo que sale del stock ya está cocinado y armado: no se separa. */}
-                {bagCount(item.selectedDishes.length) > 1 && !item.stockLotId ? (
+                {bagCount(item.selectedDishes.length) > 1 ? (
                   <p className="text-sm text-ink-muted">
                     Va en {bagCount(item.selectedDishes.length)} bolsas, con una etiqueta cada una.{' '}
                     <button className="link-button" onClick={() => split(item)} type="button">
@@ -201,11 +275,23 @@ export function OrderItemsEditor({
           Agregar variedad
           <select onChange={(event) => add(event.target.value)} value={adding}>
             <option value="">Elegir…</option>
-            {offerings.map((offering) => (
-              <option key={offering.id} value={offering.id}>
-                {offering.familyName} {offering.sizeName}
-              </option>
-            ))}
+            <optgroup label="Del menú (se cocina)">
+              {offerings.map((offering) => (
+                <option key={offering.id} value={offering.id}>
+                  {offering.familyName} {offering.sizeName}
+                </option>
+              ))}
+            </optgroup>
+            {sellable.length > 0 ? (
+              <optgroup label="Del stock (ya cocinado)">
+                {sellable.map((lot) => (
+                  <option key={lot.id} value={`${STOCK_PREFIX}${lot.id}`}>
+                    {stockLotLabel(lot)} ·{' '}
+                    {lot.remaining === 1 ? 'queda 1' : `quedan ${String(lot.remaining)}`}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
           </select>
         </label>
         {/* Estimado y no definitivo: el precio final lo calcula el servidor con el snapshot del

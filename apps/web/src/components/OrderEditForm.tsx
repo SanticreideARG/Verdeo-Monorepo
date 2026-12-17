@@ -22,6 +22,7 @@ import {
   paymentSelectValue,
   usePaymentMethods,
 } from '../lib/paymentMethods.js';
+import { lotsForMenu, type StockLot } from '../lib/stockLots.js';
 import { showToast } from '../lib/toast.js';
 import { useOrderFormSettings } from '../lib/useOrderFormSettings.js';
 
@@ -71,6 +72,7 @@ export function OrderEditForm({
    */
   const [items, setItems] = useState<EditableItem[]>(() => itemsFromOrder(order));
   const [offerings, setOfferings] = useState<MenuOffering[]>([]);
+  const [lots, setLots] = useState<StockLot[]>([]);
   const [pricing, setPricing] = useState<WeeklyMenu['intuitivoPricing']>({
     extraDishMinor: 0,
     factorBasisPoints: 10_000,
@@ -112,6 +114,26 @@ export function OrderEditForm({
   // De READY en adelante el servidor rechaza cambios en lo que se cocina.
   const compositionEditable = order.status === 'DRAFT' || order.status === 'CONFIRMED';
 
+  /*
+   * El stock de la ciudad del pedido (2026-12-17): a quien ya encargó se le vende además algo ya
+   * cocinado, y había que cargar todo de nuevo. Se piden también los lotes agotados: uno puede
+   * estarlo por lo que lleva este mismo pedido.
+   */
+  useEffect(() => {
+    if (!compositionEditable) return;
+    let active = true;
+    const city = order.operatingSiteId ? `?ciudad=${order.operatingSiteId}` : '';
+    void apiRequest(`/api/v1/stock-lots${city}`, { notify: false })
+      .then(async (response) => {
+        if (response.ok && active)
+          setLots(((await response.json()) as { items: StockLot[] }).items);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [compositionEditable, order.id, order.operatingSiteId]);
+
   async function saveEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -146,6 +168,7 @@ export function OrderEditForm({
         (item) =>
           !item.offeringId ||
           (item.selectedDishes.length === 0 &&
+            !item.stockLotId &&
             offerings.some((offering) => offering.id === item.offeringId && offering.composable)),
       );
       if (incomplete) {
@@ -349,6 +372,8 @@ export function OrderEditForm({
                 offerings={offerings}
                 onChange={setItems}
                 pricing={pricing}
+                savedItems={itemsFromOrder(order)}
+                stockLots={lotsForMenu(lots, offerings, true)}
               />
             )}
           </section>

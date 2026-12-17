@@ -6830,6 +6830,7 @@ a.order-card-phone:focus-visible {
 
 /* Editar los ítems de un pedido: una fila por ítem, con sus platos debajo si es un Intuitivo. */
 .items-editor {
+  container-type: inline-size;
   display: grid;
   gap: 0.7rem;
   margin-top: 0.6rem;
@@ -6859,11 +6860,16 @@ a.order-card-phone:focus-visible {
   margin: 0;
   font-weight: 700;
 }
-@media (max-width: 640px) {
+.items-editor-row .field-static {
+  margin: 0;
+}
+/* Según el ancho del editor y no de la pantalla: con el mapa al lado también es angosto. La
+   variedad va en su propio renglón, y las unidades con "Quitar" abajo. */
+@container (max-width: 34rem) {
   .items-editor-row {
-    grid-template-columns: minmax(0, 1fr) 6rem;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .items-editor-row > .button {
+  .items-editor-row > .field:first-child {
     grid-column: 1 / -1;
   }
 }

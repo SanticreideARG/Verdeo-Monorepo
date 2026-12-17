@@ -7393,6 +7393,69 @@ export class PostgresOperationsService {
       .catch(translateDatabaseConflict);
   }
 
+  /**
+   * Si lo que se manda a cocinar queda igual: los mismos renglones que no salen del stock, con su
+   * variedad, sus unidades y sus platos. Vender un stock a quien ya tenía un pedido suele pasar con
+   * el período cerrado, que es cuando el sobrante pasa a stock.
+   */
+  private async sameCookedItems(
+    transaction: DatabaseTransaction,
+    orderId: string,
+    items: NonNullable<OrderUpdateInput['items']>,
+  ) {
+    const current = await transaction
+      .select({
+        id: orderItems.id,
+        offeringId: orderItems.offeringId,
+        quantityUnits: orderItems.quantityUnits,
+      })
+      .from(orderItems)
+      .where(and(eq(orderItems.orderId, orderId), isNull(orderItems.stockLotId)));
+    const selections =
+      current.length === 0
+        ? []
+        : await transaction
+            .select({
+              dishName: orderItemSelections.dishNameSnapshot,
+              familyName: orderItemSelections.sourceFamilySnapshot,
+              orderItemId: orderItemSelections.orderItemId,
+            })
+            .from(orderItemSelections)
+            .where(
+              inArray(
+                orderItemSelections.orderItemId,
+                current.map((item) => item.id),
+              ),
+            )
+            .orderBy(asc(orderItemSelections.slot));
+    const line = (
+      offeringId: string | null,
+      quantityUnits: number,
+      dishes: readonly (readonly [string, string])[],
+    ) => JSON.stringify([offeringId, quantityUnits, dishes]);
+    const before = current.map((item) =>
+      line(
+        item.offeringId,
+        item.quantityUnits,
+        selections
+          .filter((selection) => selection.orderItemId === item.id)
+          .map((selection) => [selection.familyName ?? '', selection.dishName] as const),
+      ),
+    );
+    const after = items
+      .filter((item) => !item.stockLotId)
+      .map((item) =>
+        line(
+          item.offeringId,
+          item.quantityUnits,
+          item.selectedDishes?.map((dish) => [dish.familyName, dish.dishName] as const) ??
+            item.selectedDishNames?.map((dishName) => ['', dishName] as const) ??
+            [],
+        ),
+      );
+    return JSON.stringify(before.sort()) === JSON.stringify(after.sort());
+  }
+
   public async updateOrder(
     orderId: string,
     input: OrderUpdateInput,
@@ -7432,8 +7495,11 @@ export class PostgresOperationsService {
       // Lo que se cocina (platos y comentario a la cocina) queda fijo cuando cierra el período o
       // el pedido pasa a producción. La dirección, la entrega, el pago y las notas pueden cambiar
       // hasta el reparto, así que no se traban.
+      // Sumar o sacar viandas del stock no cambia lo que se cocina: ya están hechas (2026-12-17).
       const changesComposition =
-        input.items !== undefined || input.dietaryInstructions !== undefined;
+        input.dietaryInstructions !== undefined ||
+        (input.items !== undefined &&
+          !(await this.sameCookedItems(transaction, orderId, input.items)));
       // El cierre de la ciudad del pedido, que puede no ser el de la semana (2026-11-16).
       const closeAt = await this.siteCloseAt(
         transaction,
@@ -7454,7 +7520,11 @@ export class PostgresOperationsService {
           'El período ya cerró: cambiar lo que se cocina en este pedido requiere autorización',
         );
       }
-      if (changesComposition && current.status !== 'DRAFT' && current.status !== 'CONFIRMED') {
+      if (
+        (changesComposition || input.items !== undefined) &&
+        current.status !== 'DRAFT' &&
+        current.status !== 'CONFIRMED'
+      ) {
         throw new OperationsConflictError(
           'Los platos y el comentario a la cocina sólo se pueden cambiar con el pedido en borrador o confirmado. La dirección, la entrega, el pago y las notas sí se pueden editar.',
         );
