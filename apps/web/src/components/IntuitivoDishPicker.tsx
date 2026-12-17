@@ -28,10 +28,11 @@ function dishGroups(
  *
  * La cantidad va de `minDishes` (lo que trae el tamaño) para arriba, sin techo (2026-11-17); un
  * `maxDishes` lo limita si se pasa.
- * Pasarse del estándar es un pedido válido y su precio lo propone el servidor; quedarse corto no,
- * porque cambiaría lo que se vende por el mismo precio del menú.
+ * Pasarse del estándar es un pedido válido y su precio lo propone el servidor. Quedarse corto, sólo
+ * para el equipo (`allowFewer`, 2026-12-16), y también se cobra lo que lleva.
  */
 export function IntuitivoDishPicker({
+  allowFewer = false,
   maxDishes,
   minDishes,
   offerings,
@@ -39,6 +40,8 @@ export function IntuitivoDishPicker({
   priceLabel,
   selected,
 }: {
+  /** Lo carga el equipo: `minDishes` es la referencia del tamaño y no un mínimo. */
+  allowFewer?: boolean;
   maxDishes?: number | null | undefined;
   minDishes: number;
   offerings: readonly MenuOffering[];
@@ -99,9 +102,12 @@ export function IntuitivoDishPicker({
    */
   const margen = maxDishes == null ? null : maxDishes - total;
   const recalculo = priceLabel ? `cada unidad pasa a ${priceLabel}` : 'el precio se recalcula';
+  const completo = faltan <= 0 || (allowFewer && total > 0);
   const estado =
     faltan > 0
-      ? `elegí ${String(faltan)} más`
+      ? allowFewer && total > 0
+        ? `${String(faltan)} menos que el tamaño · ${recalculo}`
+        : `elegí ${String(faltan)} más`
       : total === minDishes
         ? margen === null
           ? 'listo · podés sumar más'
@@ -114,7 +120,7 @@ export function IntuitivoDishPicker({
 
   return (
     <div className="intuitivo-picker">
-      <p className={`intuitivo-picker-count ${faltan <= 0 ? 'is-complete' : ''}`} role="status">
+      <p className={`intuitivo-picker-count ${completo ? 'is-complete' : ''}`} role="status">
         <b>
           {total} de {minDishes}
         </b>

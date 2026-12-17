@@ -1,3 +1,4 @@
+import { bagCount, splitIntoBags } from '@verdeo/orders';
 import { useState } from 'react';
 
 import {
@@ -94,6 +95,22 @@ export function OrderItemsEditor({
     setAdding('');
   }
 
+  /** Un Intuitivo grande, en uno por bolsa: los nuevos quedan al lado, con las mismas unidades. */
+  function split(target: EditableItem) {
+    onChange(
+      items.flatMap((item) =>
+        item.key === target.key
+          ? splitIntoBags(item.selectedDishes).map((selectedDishes, index) => ({
+              ...item,
+              key:
+                index === 0 ? item.key : `${item.key}-bolsa-${String(Date.now())}-${String(index)}`,
+              selectedDishes,
+            }))
+          : [item],
+      ),
+    );
+  }
+
   const total = estimatedItemsTotalMinor(items, offerings, pricing);
   const currency = offerings[0]?.currency ?? 'ARS';
 
@@ -151,7 +168,17 @@ export function OrderItemsEditor({
                   Platos del Menú especial — {item.selectedDishes.length} de{' '}
                   {offering?.mealsPerUnit ?? 5}
                 </p>
+                {/* Lo que sale del stock ya está cocinado y armado: no se separa. */}
+                {bagCount(item.selectedDishes.length) > 1 && !item.stockLotId ? (
+                  <p className="text-sm text-ink-muted">
+                    Va en {bagCount(item.selectedDishes.length)} bolsas, con una etiqueta cada una.{' '}
+                    <button className="link-button" onClick={() => split(item)} type="button">
+                      Separar en {bagCount(item.selectedDishes.length)} menús
+                    </button>
+                  </p>
+                ) : null}
                 <IntuitivoDishPicker
+                  allowFewer
                   minDishes={offering?.mealsPerUnit ?? 5}
                   offerings={offerings}
                   onChange={(next) => update(item.key, { selectedDishes: next })}

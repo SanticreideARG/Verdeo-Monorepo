@@ -1,4 +1,4 @@
-import { compareSizes, isNoCharge, NO_CHARGE_PAYMENT_CODE } from '@verdeo/orders';
+import { bagCount, compareSizes, isNoCharge, NO_CHARGE_PAYMENT_CODE } from '@verdeo/orders';
 import {
   useCallback,
   useContext,
@@ -115,6 +115,7 @@ import {
   cartTotalMinor,
   linesToSubmit,
   pendingCartLine,
+  splitPendingLine,
   type CartLine,
 } from '../lib/orderCart.js';
 import { usePersistedState } from '../lib/usePersistedState.js';
@@ -911,6 +912,17 @@ export function OrderIntakePage() {
     }
     setMessage('');
     setCart((current) => [...current, pending.line]);
+    setSelectedOfferingId('');
+    setSelectedDishes([]);
+    setUnits(1);
+  }
+
+  /** Un Intuitivo de más de seis platos, en uno por bolsa: pasan todos a la lista del pedido. */
+  function splitToCart() {
+    if (!selectedOffering) return;
+    const lines = splitPendingLine(selectedOffering, units, selectedDishes, intuitivoLimits);
+    setMessage('');
+    setCart((current) => [...current, ...lines]);
     setSelectedOfferingId('');
     setSelectedDishes([]);
     setUnits(1);
@@ -2458,6 +2470,7 @@ export function OrderIntakePage() {
                     <div className="field field-wide mt-4">
                       Platos del Menú especial
                       <IntuitivoDishPicker
+                        allowFewer
                         minDishes={selectedOffering.mealsPerUnit}
                         offerings={selectedMenu?.offerings ?? []}
                         onChange={setSelectedDishes}
@@ -2476,15 +2489,22 @@ export function OrderIntakePage() {
                    */}
                   {selectedOffering?.composable ? (
                     <p
-                      className={`intake-rule mt-3 ${
-                        selectedDishes.length >= selectedOffering.mealsPerUnit ? 'is-ready' : ''
-                      }`}
+                      className={`intake-rule mt-3 ${selectedDishes.length > 0 ? 'is-ready' : ''}`}
                     >
-                      {selectedDishes.length >= selectedOffering.mealsPerUnit
-                        ? `${String(selectedDishes.length)} platos elegidos. Ya podés registrar el borrador.`
-                        : `Elegiste ${String(selectedDishes.length)} de ${String(
-                            selectedOffering.mealsPerUnit,
-                          )} platos.`}
+                      {selectedDishes.length === 0
+                        ? 'Elegí los platos del Menú especial.'
+                        : `${String(selectedDishes.length)} ${
+                            selectedDishes.length === 1 ? 'plato elegido' : 'platos elegidos'
+                          }. Ya podés registrar el borrador.`}
+                      {bagCount(selectedDishes.length) > 1 ? (
+                        <>
+                          {' '}
+                          Va en {bagCount(selectedDishes.length)} bolsas, con una etiqueta cada una.{' '}
+                          <button className="link-button" onClick={splitToCart} type="button">
+                            Separar en {bagCount(selectedDishes.length)} menús
+                          </button>
+                        </>
+                      ) : null}
                     </p>
                   ) : null}
 

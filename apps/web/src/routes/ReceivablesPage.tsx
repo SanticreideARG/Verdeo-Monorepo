@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { ActionButton } from '../components/ActionButton.js';
+import { ColumnExportDialog } from '../components/ColumnExportDialog.js';
 import { ConfirmDialog } from '../components/ConfirmDialog.js';
 import { DashboardShell } from '../components/DashboardShell.js';
 import { DashboardFailed, DashboardLoading } from '../components/DashboardStatus.js';
@@ -10,7 +11,7 @@ import {
   type WriteoffReason,
   type WriteoffScope,
 } from '../components/ReceivableWriteoffDialog.js';
-import { apiRequest } from '../lib/api.js';
+import { apiRequest, storedOperatingSiteId, storeOperatingSiteId } from '../lib/api.js';
 import { formatDay, formatMoment, todayInOperation } from '../lib/dates.js';
 import { errorMessage, formatMoney, orderStatusLabel } from '../lib/operations.js';
 import { sourceLabel } from '../lib/orderColumns.js';
@@ -82,7 +83,21 @@ export interface PeriodSummary {
 }
 
 type Sort = 'monto' | 'antiguedad';
-type Tab = 'pendiente' | 'en-curso' | 'baja';
+/** Pendientes: lo del período en curso. Morosos: lo que ya es deuda (2026-12-16). */
+const TABS = ['pendientes', 'morosos', 'baja'] as const;
+type Tab = (typeof TABS)[number];
+
+const DELIVERIES = [
+  { label: 'Todos', value: '' },
+  { label: 'Por entregar', value: 'pending' },
+  { label: 'Entregados', value: 'delivered' },
+] as const;
+export type DeliveryFilter = (typeof DELIVERIES)[number]['value'];
+
+interface Scope {
+  canSelectGlobal: boolean;
+  sites: { displayName: string; id: string }[];
+}
 
 /** "hace 3 semanas": desde cuándo se debe, contado desde la entrega más vieja. */
 /**
@@ -154,9 +169,22 @@ export function periodSummaries(items: readonly Receivable[]): PeriodSummary[] {
 
 /** Sólo lo de un período: cada cliente con sus pedidos de ese período y su total. */
 export function inPeriod(items: readonly Receivable[], cycleId: string): Receivable[] {
-  if (!cycleId) return [...items];
+  return cycleId ? keepOrders(items, (order) => order.cycleId === cycleId) : [...items];
+}
+
+/** Lo ya entregado, o lo que falta entregar. */
+export function byDelivery(items: readonly Receivable[], delivery: DeliveryFilter): Receivable[] {
+  return delivery
+    ? keepOrders(items, (order) => (order.status === 'DELIVERED') === (delivery === 'delivered'))
+    : [...items];
+}
+
+function keepOrders(
+  items: readonly Receivable[],
+  keep: (order: ReceivableOrder) => boolean,
+): Receivable[] {
   return items.flatMap((item) => {
-    const orders = item.orders.filter((order) => order.cycleId === cycleId);
+    const orders = item.orders.filter(keep);
     if (orders.length === 0) return [];
     return [
       {
@@ -214,7 +242,26 @@ export function ReceivablesPage() {
     oldDebtWeeks: 6,
     reminderTemplate: null,
   });
-  const [tab, setTab] = useState<Tab>('pendiente');
+  /*
+   * La pestaña y el filtro de entrega van en la dirección: cambiar de ciudad vuelve a montar la
+   * pantalla, y así no se pierden. También deja enlazar directo a Morosos.
+   */
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.find((value) => value === params.get('vista')) ?? 'pendientes';
+  const delivery: DeliveryFilter =
+    DELIVERIES.find(({ value }) => value === params.get('entrega'))?.value ?? '';
+  const setParam = (key: string, value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+  const [scope, setScope] = useState<Scope | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [period, setPeriod] = useState('');
   const [sort, setSort] = useState<Sort>('monto');
   const [open, setOpen] = useState<string | null>(null);
@@ -263,9 +310,17 @@ export function ReceivablesPage() {
     if (canRead) void load();
   }, [canRead, load]);
 
-  const inProgress = tab === 'en-curso';
-  const items = inProgress ? upcoming : due;
+  useEffect(() => {
+    void apiRequest('/api/v1/scope', { notify: false }).then(async (response) => {
+      if (response.ok) setScope((await response.json()) as Scope);
+    });
+  }, []);
+
+  const inProgress = tab === 'pendientes';
+  const loaded = inProgress ? upcoming : due;
+  const items = useMemo(() => loaded && byDelivery(loaded, delivery), [loaded, delivery]);
   const upcomingOrders = (upcoming ?? []).reduce((sum, item) => sum + item.orders.length, 0);
+  const dueOrders = (due ?? []).reduce((sum, item) => sum + item.orders.length, 0);
   const periods = useMemo(() => periodSummaries(items ?? []), [items]);
   // Si el período elegido ya no tiene deudas (se cobró o se dio de baja), se vuelve a todos.
   const activePeriod = periods.some((entry) => entry.id === period) ? period : '';
@@ -305,7 +360,7 @@ export function ReceivablesPage() {
       setMessage(await errorMessage(response));
       return;
     }
-    showToast(`El pedido de ${entry.customerName} volvió a Por cobrar.`);
+    showToast(`El pedido de ${entry.customerName} volvió a Morosos.`);
     await load();
   }
 
@@ -334,6 +389,17 @@ export function ReceivablesPage() {
   const currency = sorted[0]?.orders[0]?.currency ?? 'ARS';
   // Lo que todavía no es deuda no se da de baja: se cobra, o se cancela el pedido.
   const canWriteOff = canCollect && reasons.length > 0 && !inProgress;
+  const tabs: { label: string; value: Tab }[] = [
+    {
+      label: `Pendientes${upcomingOrders > 0 ? ` (${String(upcomingOrders)})` : ''}`,
+      value: 'pendientes',
+    },
+    { label: `Morosos${dueOrders > 0 ? ` (${String(dueOrders)})` : ''}`, value: 'morosos' },
+    {
+      label: `Dados de baja${writeoffs && writeoffs.length > 0 ? ` (${String(writeoffs.length)})` : ''}`,
+      value: 'baja',
+    },
+  ];
 
   return (
     <DashboardShell profile={profile} onLogout={() => void logout()}>
@@ -344,8 +410,8 @@ export function ReceivablesPage() {
             <h1 className="text-2xl font-semibold text-forest">Por cobrar</h1>
             <p className="mt-1 text-sm text-ink-muted">
               {inProgress
-                ? 'Pedidos confirmados sin cobrar que todavía no cuentan como deuda. Pasan solos a Por cobrar al cerrar el período, o a los días de la entrega elegidos en Cobros.'
-                : 'Pedidos que todavía no figuran cobrados, de los períodos que ya cuentan como deuda. Lo que se da de baja sale de acá sin cambiar el pedido ni los totales del período.'}
+                ? 'Pedidos del período en curso sin cobrar. Pasan solos a Morosos al cerrar el período, o a los días de la entrega elegidos en Cobros.'
+                : 'Pedidos sin cobrar de períodos cerrados: lo que ya cuenta como deuda. Lo que se da de baja sale de acá sin cambiar el pedido ni los totales del período.'}
             </p>
           </div>
           {tab !== 'baja' && sorted.length > 0 ? (
@@ -357,39 +423,86 @@ export function ReceivablesPage() {
         </header>
 
         <div className="receivables-tabs mt-4" role="tablist">
-          <button
-            aria-selected={tab === 'pendiente'}
-            className={tab === 'pendiente' ? 'is-active' : ''}
-            onClick={() => setTab('pendiente')}
-            role="tab"
-            type="button"
-          >
-            Por cobrar
-          </button>
-          <button
-            aria-selected={inProgress}
-            className={inProgress ? 'is-active' : ''}
-            onClick={() => setTab('en-curso')}
-            role="tab"
-            type="button"
-          >
-            En curso{upcomingOrders > 0 ? ` (${String(upcomingOrders)})` : ''}
-          </button>
-          <button
-            aria-selected={tab === 'baja'}
-            className={tab === 'baja' ? 'is-active' : ''}
-            onClick={() => setTab('baja')}
-            role="tab"
-            type="button"
-          >
-            Dados de baja{writeoffs && writeoffs.length > 0 ? ` (${String(writeoffs.length)})` : ''}
-          </button>
+          {tabs.map(({ label, value }) => (
+            <button
+              aria-selected={tab === value}
+              className={tab === value ? 'is-active' : ''}
+              key={value}
+              onClick={() => setParam('vista', value === 'pendientes' ? '' : value)}
+              role="tab"
+              type="button"
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {message ? (
           <p className="screen-notice mt-4" role="alert">
             {message}
           </p>
+        ) : null}
+
+        {tab !== 'baja' ? (
+          <div className="receivables-filters mt-5">
+            <label className="field">
+              Período
+              <select onChange={(event) => setPeriod(event.target.value)} value={activePeriod}>
+                <option value="">Todos</option>
+                {periods.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.alias}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {scope && scope.sites.length > 0 ? (
+              <label className="field">
+                Ciudad
+                {/* La misma elección que la de la barra de arriba: cambiar una cambia la otra. */}
+                <select
+                  onChange={(event) => storeOperatingSiteId(event.target.value || null)}
+                  value={storedOperatingSiteId() ?? ''}
+                >
+                  {scope.canSelectGlobal ? <option value="">Todas las ciudades</option> : null}
+                  {scope.sites.map((site) => (
+                    <option key={site.id} value={site.id}>
+                      {site.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <label className="field">
+              Ordenar por
+              <select onChange={(event) => setSort(event.target.value as Sort)} value={sort}>
+                <option value="monto">Por monto</option>
+                <option value="antiguedad">
+                  {inProgress ? 'La entrega más próxima' : 'La deuda más vieja'}
+                </option>
+              </select>
+            </label>
+            <div aria-label="Entrega" className="receivables-delivery" role="group">
+              {DELIVERIES.map(({ label, value }) => (
+                <button
+                  aria-pressed={delivery === value}
+                  key={value}
+                  onClick={() => setParam('entrega', value)}
+                  type="button"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              className="button button-secondary"
+              disabled={sorted.length === 0}
+              onClick={() => setExporting(true)}
+              type="button"
+            >
+              Exportar lista
+            </button>
+          </div>
         ) : null}
 
         {tab === 'baja' ? (
@@ -402,11 +515,13 @@ export function ReceivablesPage() {
           <p className="mt-6 text-ink-muted">Cargando…</p>
         ) : items.length === 0 ? (
           <p className="empty-state mt-6">
-            {inProgress
-              ? 'No hay pedidos sin cobrar en el período en curso.'
-              : upcomingOrders > 0
-                ? 'No hay deudas de períodos cerrados. Lo sin cobrar del período actual está en "En curso".'
-                : 'No hay nada pendiente de cobro. 🎉'}
+            {delivery && loaded && loaded.length > 0
+              ? delivery === 'delivered'
+                ? 'Nada de lo que falta cobrar está entregado todavía.'
+                : 'Todo lo que falta cobrar ya está entregado.'
+              : inProgress
+                ? 'No hay pedidos sin cobrar en el período en curso. 🎉'
+                : 'No hay deudas de períodos cerrados. 🎉'}
           </p>
         ) : (
           <>
@@ -427,7 +542,8 @@ export function ReceivablesPage() {
                     </small>
                     <span>{formatMoney(entry.totalMinor, currency)}</span>
                   </button>
-                  {canWriteOff ? (
+                  {/* Da de baja el período entero, sin mirar la entrega: con ese filtro, no se ofrece. */}
+                  {canWriteOff && !delivery ? (
                     <span className="receivables-period-actions">
                       <button
                         className="link-button"
@@ -456,28 +572,6 @@ export function ReceivablesPage() {
               ))}
             </ul>
 
-            <div className="receivables-filters mt-5">
-              <label className="field">
-                Período
-                <select onChange={(event) => setPeriod(event.target.value)} value={activePeriod}>
-                  <option value="">Todos</option>
-                  {periods.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.alias}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Ordenar por
-                <select onChange={(event) => setSort(event.target.value as Sort)} value={sort}>
-                  <option value="monto">Lo que más se debe</option>
-                  <option value="antiguedad">
-                    {inProgress ? 'La entrega más próxima' : 'La deuda más vieja'}
-                  </option>
-                </select>
-              </label>
-            </div>
             <ul className="receivables-list mt-4">
               {sorted.map((item) => {
                 const number = item.customer.whatsapp ?? item.customer.phone;
@@ -651,6 +745,21 @@ export function ReceivablesPage() {
           </>
         )}
       </section>
+      {exporting ? (
+        <ColumnExportDialog
+          endpoint="/api/v1/receivables/export"
+          fileName={`verdeo-${tab}.xlsx`}
+          filters={{
+            cycleId: activePeriod,
+            delivery,
+            sort: sort === 'monto' ? 'amount' : 'date',
+            stage: inProgress ? 'upcoming' : 'due',
+          }}
+          intro="Sale la lista con los filtros elegidos, un renglón por pedido."
+          onClose={() => setExporting(false)}
+          title={`Exportar ${inProgress ? 'pendientes' : 'morosos'} a Excel`}
+        />
+      ) : null}
       {collecting ? (
         <ConfirmDialog
           confirmLabel="Marcar como cobrado"
@@ -679,11 +788,11 @@ export function ReceivablesPage() {
       ) : null}
       {restoring ? (
         <ConfirmDialog
-          confirmLabel="Volver a Por cobrar"
+          confirmLabel="Volver a Morosos"
           detail={`El pedido de ${restoring.customerName} (${formatMoney(restoring.totalMinor, restoring.currency)}, ${restoring.cycleAlias}) vuelve a figurar como no cobrado.`}
           onCancel={() => setRestoring(null)}
           onConfirm={() => restore(restoring)}
-          title="¿Volver a Por cobrar?"
+          title="¿Volver a Morosos?"
         />
       ) : null}
     </DashboardShell>
@@ -724,7 +833,7 @@ function WriteoffList({
             <strong>{formatMoney(entry.totalMinor, entry.currency)}</strong>
             {canRestore ? (
               <button className="link-button" onClick={() => onRestore(entry)} type="button">
-                Volver a Por cobrar
+                Volver a Morosos
               </button>
             ) : null}
           </span>

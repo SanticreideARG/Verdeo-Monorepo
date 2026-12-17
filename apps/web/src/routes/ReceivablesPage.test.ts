@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  byDelivery,
   debtAge,
   inPeriod,
   isOldDebt,
   periodSummaries,
   receivableWhere,
   reminderText,
+  type DeliveryFilter,
   type Receivable,
   type ReceivableOrder,
 } from './ReceivablesPage.js';
@@ -125,5 +127,21 @@ describe('Por cobrar por período (2026-12-05)', () => {
     ]);
     expect(november[0]?.oldestDeliveryDate).toBe('2026-11-04');
     expect(inPeriod([ana, beto], '')).toHaveLength(2);
+  });
+
+  it('separa lo entregado de lo que falta entregar (2026-12-16)', () => {
+    const carla: Receivable = {
+      ...ana,
+      customer: { ...ana.customer, displayName: 'Carla' },
+      orders: [
+        order({ id: 'c1', status: 'DELIVERED', totalMinor: 1_000 }),
+        order({ id: 'c2', status: 'READY', totalMinor: 2_000 }),
+      ],
+    };
+    const total = (delivery: DeliveryFilter) =>
+      byDelivery([carla], delivery).map((item) => item.totalMinor);
+    expect(total('delivered')).toEqual([1_000]);
+    expect(total('pending')).toEqual([2_000]);
+    expect(byDelivery([carla], '')[0]?.orders).toHaveLength(2);
   });
 });

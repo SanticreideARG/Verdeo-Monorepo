@@ -6,6 +6,7 @@ import {
   estimatedItemsTotalMinor,
   linesToSubmit,
   pendingCartLine,
+  splitPendingLine,
   type CartLine,
   type CartOffering,
 } from './orderCart.js';
@@ -69,16 +70,34 @@ describe('pendingCartLine', () => {
    * El caso que justifica que esto no devuelva `null`. Descartar en silencio un Intuitivo a medio
    * elegir haría salir el pedido sin esa vianda, y quien la eligió cree que la cargó.
    */
-  it('se planta cuando el Intuitivo no tiene todos sus platos', () => {
-    const pending = pendingCartLine(intuitivo, 1, [plato('Guiso'), plato('Tarta')], LIMITES);
+  it('se planta cuando el Intuitivo no tiene ningún plato', () => {
+    const pending = pendingCartLine(intuitivo, 1, [], LIMITES);
 
-    expect(pending !== null && 'reason' in pending && pending.reason).toContain('5 platos');
+    expect(pending !== null && 'reason' in pending && pending.reason).toContain('platos');
   });
 
-  /*
-   * Más platos que el estándar es válido y su precio lo propone la regla; menos no, porque
-   * cambiaría lo que se vende por el mismo precio del menú.
-   */
+  it('acepta menos platos que el tamaño y cobra lo que lleva', () => {
+    const pending = pendingCartLine(intuitivo, 1, CINCO.slice(0, 3), {
+      ...LIMITES,
+      pricing: { ...LIMITES.pricing, roundingMinor: 0 },
+    });
+
+    // 30.000 ÷ 5 × 3 = 18.000.
+    expect(pending).toMatchObject({ line: { unitPriceMinor: 18_000 } });
+  });
+
+  it('separa uno grande en uno por bolsa, sin cambiar lo que sale', () => {
+    const limits = { ...LIMITES, pricing: { ...LIMITES.pricing, roundingMinor: 0 } };
+    const trece = Array.from({ length: 13 }, (_, index) => plato(`Plato ${String(index)}`));
+    const lines = splitPendingLine(intuitivo, 1, trece, limits);
+
+    expect(lines.map((line) => line.selectedDishes.length)).toEqual([5, 5, 3]);
+    expect(cartTotalMinor(lines, null)).toBe(
+      cartTotalMinor([], pendingCartLine(intuitivo, 1, trece, limits)),
+    );
+  });
+
+  // Más platos que el estándar es válido y su precio lo propone la regla.
   it('acepta más platos que el estándar y los cobra', () => {
     // Sin escalón: lo que se mira acá es la proporción, y el redondeo está cubierto aparte en el
     // paquete `orders`, que es la fuente de esta cuenta.
@@ -144,10 +163,7 @@ describe('linesToSubmit', () => {
   });
 
   it('el motivo de lo pendiente gana sobre lo que ya estaba agregado', () => {
-    const resultado = linesToSubmit(
-      [linea],
-      pendingCartLine(intuitivo, 1, [plato('Guiso')], LIMITES),
-    );
+    const resultado = linesToSubmit([linea], pendingCartLine(intuitivo, 1, [], LIMITES));
 
     expect('reason' in resultado && resultado.reason).toContain('platos');
   });
@@ -176,7 +192,7 @@ describe('cartTotalMinor', () => {
 
   // Un renglón incompleto no suma: mostrarlo en el total diría que ya está en el pedido.
   it('no cuenta lo que está a medio elegir', () => {
-    expect(cartTotalMinor([], pendingCartLine(intuitivo, 1, [plato('Guiso')], LIMITES))).toBe(0);
+    expect(cartTotalMinor([], pendingCartLine(intuitivo, 1, [], LIMITES))).toBe(0);
   });
 });
 
@@ -219,14 +235,15 @@ describe('estimatedItemsTotalMinor', () => {
   ];
   const platos = (n: number) => Array.from({ length: n }, (_, i) => plato(`Plato ${String(i)}`));
 
-  it('cobra el precio del tamaño mientras se eligen los platos', () => {
-    expect(
+  it('sin platos elegidos, el precio del tamaño; con menos, lo que lleva', () => {
+    const total = (count: number) =>
       estimatedItemsTotalMinor(
-        [{ offeringId: 'i', quantityUnits: 2, selectedDishes: platos(3) }],
+        [{ offeringId: 'i', quantityUnits: 2, selectedDishes: platos(count) }],
         ofertas,
         regla,
-      ),
-    ).toBe(17_000_000);
+      );
+    expect(total(0)).toBe(17_000_000);
+    expect(total(3)).toBe(10_200_000);
   });
 
   it('cobra más con platos de más, según la regla, y no toca lo que no es componible', () => {

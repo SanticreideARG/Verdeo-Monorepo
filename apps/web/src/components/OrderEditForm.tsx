@@ -140,27 +140,19 @@ export function OrderEditForm({
         setMessage('El pedido tiene que llevar al menos un ítem.');
         return;
       }
-      /*
-       * Un Intuitivo lleva por lo menos los platos de su tamaño; sin máximo (2026-11-17).
-       *
-       * Antes exigía exactamente cinco: un pedido con siete platos se podía crear y no se podía
-       * volver a guardar al editarlo, porque esta pantalla lo rechazaba.
-       */
-      const platosFuera = (item: (typeof items)[number]) => {
-        const offering = offerings.find((candidate) => candidate.id === item.offeringId);
-        if (!offering?.composable) return null;
-        const cantidad = item.selectedDishes.length;
-        return cantidad < offering.mealsPerUnit ? { desde: offering.mealsPerUnit } : null;
-      };
-      const incomplete = items.find((item) => !item.offeringId || platosFuera(item) !== null);
+      // Un Intuitivo lleva los platos que haga falta, sin máximo (2026-11-17) ni mínimo del tamaño
+      // (2026-12-16): sólo no puede quedar vacío.
+      const incomplete = items.find(
+        (item) =>
+          !item.offeringId ||
+          (item.selectedDishes.length === 0 &&
+            offerings.some((offering) => offering.id === item.offeringId && offering.composable)),
+      );
       if (incomplete) {
-        const rango = platosFuera(incomplete);
         setMessage(
-          !incomplete.offeringId
-            ? 'Hay un ítem sin variedad elegida.'
-            : rango
-              ? `Un Menú especial tiene que llevar por lo menos ${String(rango.desde)} platos.`
-              : 'Revisá los ítems.',
+          incomplete.offeringId
+            ? 'Hay un Menú especial sin platos elegidos.'
+            : 'Hay un ítem sin variedad elegida.',
         );
         return;
       }

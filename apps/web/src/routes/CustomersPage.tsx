@@ -2131,7 +2131,8 @@ export function CustomersPage() {
                       <p className="crm-debt">
                         Debe <strong>{formatMoney(debt.totalMinor, debt.currency)}</strong> en{' '}
                         {debt.count === 1 ? '1 pedido' : `${String(debt.count)} pedidos`} de
-                        períodos cerrados. <Link to="/app/por-cobrar">Ver en Por cobrar</Link>
+                        períodos cerrados.{' '}
+                        <Link to="/app/por-cobrar?vista=morosos">Ver en Por cobrar</Link>
                       </p>
                     ) : null}
                     {orderPeriods.length > 1 ? (

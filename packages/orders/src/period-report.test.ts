@@ -156,7 +156,7 @@ describe('isTransfer', () => {
 });
 
 describe('hoja de reparto', () => {
-  it('un renglón por bulto: el Intuitivo, uno cada cinco platos; lo fijo, uno por vianda', () => {
+  it('un renglón por bolsa: el Intuitivo, hasta seis platos en cada una; lo fijo, uno por vianda', () => {
     const dishes = (count: number) =>
       Array.from({ length: count }, (_, index) => `P${String(index)}`);
     const report = buildPeriodReport([
@@ -168,15 +168,28 @@ describe('hoja de reparto', () => {
         customerName: 'Beto',
         items: [item({ composable: true, dishSelections: dishes(5), familyName: 'Intuitivo' })],
       }),
+      order({
+        customerName: 'Dora',
+        items: [
+          item({
+            composable: true,
+            dishSelections: dishes(5),
+            familyName: 'Intuitivo',
+            quantityUnits: 2,
+          }),
+        ],
+      }),
       order({ items: [item({ quantityUnits: 2 })] }),
     ]);
     const rows = report.days[0]?.deliveryRows ?? [];
     const of = (name: string) => rows.filter((row) => row.order.customerName === name);
-    expect(of('Clara')).toHaveLength(3);
+    expect(of('Clara')).toHaveLength(2);
+    // Dos iguales son dos bolsas.
+    expect(of('Dora')).toHaveLength(2);
     expect(of('Beto')).toHaveLength(1);
     expect(of('Ana')).toHaveLength(2);
     // La venta va sólo en el primer renglón de cada pedido.
-    expect(of('Clara').map((row) => row.first)).toEqual([true, false, false]);
+    expect(of('Clara').map((row) => row.first)).toEqual([true, false]);
   });
 
   it('el efectivo del día y el resumen de cada día', () => {

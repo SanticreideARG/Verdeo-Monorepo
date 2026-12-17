@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { MenuOffering, PickedDish } from '../lib/operations.js';
@@ -61,5 +61,23 @@ describe('IntuitivoDishPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quitar Lomo (sin menú)' }));
 
     expect(onChange).toHaveBeenCalledWith([{ dishName: 'Pastel', familyName: 'Keto' }]);
+  });
+
+  it('al equipo no le pide completar el tamaño; al público, sí', () => {
+    const selected = [{ dishName: 'Lomo', familyName: 'Keto' }];
+    show(selected);
+    expect(screen.getByRole('status').textContent).toContain('elegí 4 más');
+    cleanup();
+
+    render(
+      <IntuitivoDishPicker
+        allowFewer
+        minDishes={5}
+        offerings={OFFERINGS}
+        onChange={vi.fn()}
+        selected={selected}
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toContain('4 menos que el tamaño');
   });
 });

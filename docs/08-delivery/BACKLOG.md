@@ -192,6 +192,23 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Por cobrar: Pendientes, Morosos y exportar (2026-12-16)
+
+- [x] **Pestañas:** "En curso" pasa a ser "Pendientes", la primera y la que abre; "Por cobrar" (períodos cerrados) pasa a "Morosos". La pantalla se sigue llamando Por cobrar. La pestaña va en la dirección (`?vista=morosos`): la ficha del cliente enlaza directo ahí.
+- [x] **Ciudad** al lado de Período: es la misma elección que la de la barra de arriba. La pestaña y el filtro de entrega no se pierden al cambiarla.
+- [x] **Todos / Por entregar / Entregados** (`byDelivery`). Con ese filtro no se ofrece dar de baja un período entero, porque esa acción no mira la entrega.
+- [x] "Lo que más se debe" pasa a "Por monto".
+- [x] **Exportar lista:** `GET /api/v1/receivables/export` (`payments.read`), un renglón por pedido con los filtros y el orden de la pantalla, y las columnas a elección. El diálogo (`ColumnExportDialog`) es el mismo que el de Clientes.
+
+## Intuitivos grandes y una etiqueta por bolsa (2026-12-16)
+
+- [x] **Incidente:** un pedido con dos Intuitivos iguales imprimía una sola vertical. `menuGroups` usaba como clave pedido + variedad + tamaño + número de unidad, y la numeración arranca de cero en cada renglón: el segundo se tomaba por repetido. Pasaba también con dos renglones de una misma variedad fija. Ahora se numeran las etiquetas del pedido; la primera conserva su clave, así lo ya impreso se reconoce.
+- [x] **Una vertical por bolsa:** `bagCount` (`packages/orders/src/bags.ts`): hasta 6 platos, una; 7 a 12, dos; 13 a 18, tres. La cuenta es por cada Intuitivo y no por el total del pedido: 3 + 3 son dos bolsas. Se corrige con − y + en Etiquetas.
+- [x] **Sin mínimo de platos para el equipo** en Nuevo pedido, al editar y al cargar un Intuitivo de otro período; el precio sale de la regla de la ciudad. El formulario público y los importadores (correo y planilla) mantienen el del tamaño (`requireFullComposition`): ahí una lista corta es un plato que no se leyó.
+- [x] **"Separar en N menús"** en Nuevo pedido y al editar: parte un Intuitivo de más de 6 platos en uno por bolsa (13 → 5, 5 y 3; 11 → 6 y 5).
+- [x] **Hoja de reparto del informe del período** con la misma cuenta (era una cada 5 platos, y contaba una sola vez un renglón de varias unidades).
+- [ ] La "Versión anterior" de Etiquetas sigue con una por vianda.
+
 ## Por cobrar: el período en curso (2026-12-16)
 
 - [x] **Pestaña "En curso"** en Por cobrar: los pedidos confirmados, listos o entregados sin cobrar que todavía no son deuda. Antes sólo se veían los de períodos cerrados y la pantalla no decía que faltaban. `GET /api/v1/receivables?stage=upcoming` (`upcomingSql`, complemento exacto de `receivableSql`). No suma a la deuda: la columna Deuda de Clientes, la ficha, el asistente y los informes quedan igual. Se puede cobrar y avisar por WhatsApp; no dar de baja.

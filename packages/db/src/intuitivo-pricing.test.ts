@@ -105,6 +105,7 @@ async function sembrada(): Promise<{ client: PGlite; operations: PostgresOperati
 async function crear(
   operations: PostgresOperationsService,
   selectedDishNames: string[],
+  extra: { requireFullComposition?: boolean } = {},
 ): Promise<{ totalMinor: number }> {
   const order = await operations.createOrder(
     {
@@ -117,6 +118,7 @@ async function crear(
       operatingSiteId: SITE,
       paymentExpectation: 'Efectivo',
       source: 'manual',
+      ...extra,
     },
     CONTEXT,
   );
@@ -189,9 +191,19 @@ describe('precio del Intuitivo con más platos', () => {
     await expect(crear(operations, [...CINCO, 'Plato F', 'Plato G'])).resolves.toBeTruthy();
   });
 
-  it('rechaza menos platos que el estándar del tamaño', async () => {
+  // El equipo puede armar un Intuitivo más chico (13 platos: 5, 5 y 3), y se cobra lo que lleva.
+  it('cobra la parte proporcional con menos platos que el tamaño', async () => {
     const { operations } = await sembrada();
 
-    await expect(crear(operations, ['Plato A', 'Plato B'])).rejects.toThrow(/at least 5/);
+    // $25.000 ÷ 5 × 2 = $10.000.
+    expect((await crear(operations, ['Plato A', 'Plato B'])).totalMinor).toBe(1_000_000);
+  });
+
+  it('el formulario público y los importadores mantienen el mínimo', async () => {
+    const { operations } = await sembrada();
+
+    await expect(
+      crear(operations, ['Plato A', 'Plato B'], { requireFullComposition: true }),
+    ).rejects.toThrow(/al menos 5 platos/);
   });
 });

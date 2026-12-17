@@ -1,3 +1,4 @@
+export * from './bags.js';
 export * from './delivery-date.js';
 export * from './delivery-detail.js';
 export * from './intuitivo-pricing.js';

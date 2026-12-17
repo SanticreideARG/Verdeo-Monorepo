@@ -186,6 +186,7 @@ import {
   OrderBulkDeleteResponseSchema,
   OrderDeleteRequestSchema,
   OrderDeleteResponseSchema,
+  ReceivablesExportQuerySchema,
   ReceivablesResponseSchema,
   ReceivableSettingsRequestSchema,
   ReceivableSettingsSchema,
@@ -415,6 +416,13 @@ import {
   precedingWindow,
 } from './stats-smart-report.js';
 import { buildOrdersExcel } from './orders-excel.js';
+import {
+  buildReceivablesExcel,
+  DEFAULT_RECEIVABLES_EXPORT_COLUMNS,
+  receivableExportRows,
+  RECEIVABLES_EXPORT_CATALOG,
+  type ExportReceivable,
+} from './receivables-export.js';
 import { buildPeriodReportExcel } from './orders-period-report.js';
 import {
   buildOrdersCsv,
@@ -4736,6 +4744,8 @@ export function createApp(options: CreateAppOptions) {
               quantityUnits: item.quantityUnits,
               ...(item.dishes.length > 0 ? { selectedDishNames: item.dishes } : {}),
             })),
+            // Una lista corta acá es un plato que no se leyó: no entra como un Intuitivo más chico.
+            requireFullComposition: true,
             menuId: menu.id,
             ...(row.notes ? { notes: row.notes } : {}),
             operatingSiteId: siteId,
@@ -7505,6 +7515,38 @@ export function createApp(options: CreateAppOptions) {
     });
     context.header('cache-control', 'private, no-store');
     return context.json(ReceivablesResponseSchema.parse(contractValue(receivables)));
+  });
+
+  // La lista en Excel, con las columnas que elige quien exporta. La ciudad, la de arriba.
+  app.get('/api/v1/receivables/export/columns', (context) => {
+    if (!context.get('session').permissions.includes('payments.read')) return forbidden(context);
+    return context.json({
+      defaults: DEFAULT_RECEIVABLES_EXPORT_COLUMNS,
+      items: RECEIVABLES_EXPORT_CATALOG,
+    });
+  });
+
+  app.get('/api/v1/receivables/export', async (context) => {
+    if (!context.get('session').permissions.includes('payments.read')) return forbidden(context);
+    const query = ReceivablesExportQuerySchema.safeParse(context.req.query());
+    if (!query.success)
+      return badRequest(context, 'Los filtros de exportación no son válidos.', query.error.issues);
+    const list = (await requireOperations().listReceivables({
+      operatingSiteId: context.get('scope')?.operatingSiteId ?? null,
+      ...(query.data.stage === 'upcoming' ? { stage: 'upcoming' as const } : {}),
+    })) as { items: ExportReceivable[] };
+    context.header('cache-control', 'private, no-store');
+    context.header('content-disposition', 'attachment; filename="verdeo-por-cobrar.xlsx"');
+    context.header(
+      'content-type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    return context.body(
+      buildReceivablesExcel(
+        receivableExportRows(list.items, query.data),
+        query.data.columns?.split(',') ?? DEFAULT_RECEIVABLES_EXPORT_COLUMNS,
+      ),
+    );
   });
 
   /*

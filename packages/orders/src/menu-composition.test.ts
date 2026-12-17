@@ -77,7 +77,23 @@ describe('Composable variety identification', () => {
         mealsPerUnit: 3,
         selectedDishes: ['A', 'B'],
       }),
-    ).toThrowError(/at least 3 dishes/);
+    ).toThrowError(/al menos 3 platos/);
+  });
+
+  it('con permiso del equipo admite menos, pero nunca cero', () => {
+    const resolve = (selectedDishes: string[]) =>
+      resolveOrderComposition({
+        allowFewerDishes: true,
+        allowedDishes: universe,
+        baseDishes: ['A', 'B', 'C'],
+        composableFamilyName: 'Intuitivo',
+        familyName: 'Intuitivo',
+        mealsPerUnit: 3,
+        selectedDishes,
+      });
+
+    expect(resolve(['A']).dishSelections).toEqual(['A']);
+    expect(() => resolve([])).toThrowError(/al menos 1 plato/);
   });
 
   // Dos porciones del mismo plato son dos porciones, no un duplicado a deduplicar.

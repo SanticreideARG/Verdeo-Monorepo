@@ -13,7 +13,7 @@ import {
   type LabelData,
   type ProductionLabel,
 } from '@verdeo/labels';
-import { compareProducts, familyRank } from '@verdeo/orders';
+import { bagCount, compareProducts, familyRank } from '@verdeo/orders';
 
 /** Una etiqueta de cocina tal como la da el servidor: una por plato. */
 export interface KitchenLabelRow {
@@ -95,17 +95,25 @@ export function plateGroups(
 }
 
 /**
- * Las etiquetas de menú: una por vianda. Las variedades fijas, agrupadas por variedad y tamaño; los
- * Intuitivos, uno por cliente (llevan su nombre).
+ * Las etiquetas de menú: una por bolsa. Las variedades fijas, una por vianda y agrupadas por
+ * variedad y tamaño; los Intuitivos, un grupo por pedido (llevan el nombre) con una etiqueta cada
+ * seis platos (`bagCount`). Cada Intuitivo va en sus bolsas: no se mezclan los de dos.
  */
 export function menuGroups(rows: readonly LabelData[]): LabelGroup[] {
   const groups = new Map<string, LabelGroup>();
-  const seen = new Set<string>();
+  const numbered = new Map<string, number>();
   for (const row of rows) {
     // Con "una etiqueta por plato" activado en la versión anterior, cada vianda llega repetida.
-    const key = `menu:${row.orderPublicNumber}:${row.familyName}:${row.variantName}:${String(row.unitIndex)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (row.dishIndex > 1) continue;
+    /*
+     * La clave numera las etiquetas del pedido, y no las unidades del renglón: con dos renglones
+     * iguales (dos Intuitivos 400) las dos eran "la unidad 1" y la segunda se perdía (2026-12-16).
+     * Con un solo renglón da lo mismo que antes, así lo ya impreso se sigue reconociendo.
+     */
+    const base = `menu:${row.orderPublicNumber}:${row.familyName}:${row.variantName}`;
+    const first = numbered.get(base) ?? 0;
+    const bags = row.composable ? bagCount(row.dishes.length) : 1;
+    numbered.set(base, first + bags);
     const size = sizeNumber(row.variantName);
     /*
      * El Intuitivo lleva el nombre del cliente y el tamaño, nunca la palabra "Intuitivo" (2026-10-25).
@@ -143,12 +151,14 @@ export function menuGroups(rows: readonly LabelData[]): LabelGroup[] {
       title,
     };
     groups.set(groupId, group);
-    group.labels.push({
-      key,
-      kind: 'menu',
-      line: row.composable || named ? row.customerDisplayName : familyShortName(row.familyName),
-      size,
-    });
+    for (let bag = 1; bag <= bags; bag += 1) {
+      group.labels.push({
+        key: `${base}:${String(first + bag)}`,
+        kind: 'menu',
+        line: row.composable || named ? row.customerDisplayName : familyShortName(row.familyName),
+        size,
+      });
+    }
   }
   // La jerarquía de productos: Keto 400, Keto 250, Antiage, Real, Vegetariano, Intuitivos (éstos,
   // entre sí, por cliente).

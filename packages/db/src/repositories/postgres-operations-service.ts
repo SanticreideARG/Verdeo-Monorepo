@@ -396,6 +396,11 @@ export interface OrderInput {
   /** Pago dividido (2026-11-17): dos o más partes; la última se lleva lo que falta. */
   paymentParts?: readonly PaymentPartInput[] | undefined;
   source: string;
+  /**
+   * Exige los platos del tamaño en cada Intuitivo: el formulario público y los importadores, donde
+   * una lista corta es un plato que no se leyó y no una decisión (2026-12-16).
+   */
+  requireFullComposition?: boolean | undefined;
   /** "<tanda>:<fila>" de una importación: el mismo pedido no se crea dos veces. */
   importKey?: string | undefined;
 }
@@ -7575,6 +7580,7 @@ export class PostgresOperationsService {
             customerId: customer.id,
             initialStatus: 'CONFIRMED',
             operatingSiteId: site.id,
+            requireFullComposition: true,
           },
           context,
         );
@@ -7736,7 +7742,9 @@ export class PostgresOperationsService {
       throw new OperationsConflictError('Ese medio de pago no está disponible.');
     const resolvedItems = this.chargeFor(
       noCharge,
-      await this.resolveOrderItems(transaction, input.menuId, input.items, operatingSiteId),
+      await this.resolveOrderItems(transaction, input.menuId, input.items, operatingSiteId, {
+        requireFullComposition: input.requireFullComposition ?? false,
+      }),
     );
     const currency = resolvedItems[0]?.currency;
     if (!currency) throw new OperationsConflictError('El pedido necesita al menos un plato');
@@ -7953,8 +7961,11 @@ export class PostgresOperationsService {
     }[],
     /** De dónde sale la regla del Intuitivo: cuántos platos admite y cómo se cobra el exceso. */
     operatingSiteId: string | null,
-    /** Al editar un pedido: sus propias viandas del lote no cuentan como vendidas. */
-    options: { excludeOrderId?: string } = {},
+    /**
+     * `excludeOrderId`, al editar un pedido: sus propias viandas del lote no cuentan como vendidas.
+     * `requireFullComposition`: un Intuitivo no puede llevar menos platos que los del tamaño.
+     */
+    options: { excludeOrderId?: string; requireFullComposition?: boolean } = {},
   ): Promise<ResolvedOrderItem[]> {
     const usedFromLot = new Map<string, number>();
     if (items.length === 0)
@@ -8113,6 +8124,9 @@ export class PostgresOperationsService {
               : null;
           });
       const composition = resolveOrderComposition({
+        // Sólo un Intuitivo: una variedad fija con platos propios sigue llevando los del tamaño.
+        allowFewerDishes:
+          !options.requireFullComposition && offering.familyName === composableFamilyName,
         allowedDishes: new Set(sizeUniverse.map(({ dishName }) => dishName)),
         baseDishes: baseDishes.map(({ dishName }) => dishName),
         composableFamilyName,
@@ -8124,7 +8138,7 @@ export class PostgresOperationsService {
       });
 
       /*
-       * El precio del menú, salvo que se hayan elegido más platos que los del tamaño.
+       * El precio del menú, salvo que se hayan elegido más o menos platos que los del tamaño.
        *
        * Se calcula sobre la composición resuelta y no sobre lo que vino en el pedido: una
        * composición igual a la base se guarda vacía, y contarla como cero platos habría
@@ -8359,6 +8373,7 @@ export class PostgresOperationsService {
       {
         customer: {
           displayName: string;
+          email: string | null;
           id: string;
           phone: string | null;
           whatsapp: string | null;
@@ -8371,6 +8386,7 @@ export class PostgresOperationsService {
       const entry = byCustomer.get(row.customerId) ?? {
         customer: {
           displayName: row.customerDisplayName,
+          email: contactFor(row.customerId, 'email'),
           id: row.customerId,
           phone: contactFor(row.customerId, 'phone'),
           whatsapp: contactFor(row.customerId, 'whatsapp'),

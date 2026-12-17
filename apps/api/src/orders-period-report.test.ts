@@ -144,7 +144,7 @@ describe('buildPeriodReportExcel: Reparto', () => {
   });
 
   it('un renglón por bulto y un resumen por día, desde la fila de su día', () => {
-    const dishes = Array.from({ length: 6 }, (_, index) => `Plato ${String(index)}`);
+    const dishes = Array.from({ length: 7 }, (_, index) => `Plato ${String(index)}`);
     const book = read([
       order({
         customerName: 'Clara',
@@ -162,7 +162,7 @@ describe('buildPeriodReportExcel: Reparto', () => {
       order({ deliveryDate: '2026-10-27', publicNumber: 'MZA-00002' }),
     ]);
     const { cell } = sheetOf(book, 'Reparto');
-    // Lunes: dos renglones del Intuitivo de seis platos y el total en la fila 7.
+    // Lunes: dos renglones del Intuitivo de siete platos (dos bolsas) y el total en la fila 7.
     expect(cell('H5')?.v).toBe('Clara');
     expect(cell('H6')?.v).toBe('Clara');
     expect(cell('G7')?.v).toBe(2);

@@ -3934,9 +3934,22 @@ describe('API foundation', () => {
         expect.objectContaining({ stage: 'upcoming' }),
       );
 
+      // La lista en Excel sale de la misma consulta, con los filtros validados.
+      const file = await app.request('/api/v1/receivables/export?stage=upcoming&columns=customer', {
+        headers: { cookie },
+      });
+      expect(file.status).toBe(200);
+      expect(file.headers.get('content-type')).toContain('spreadsheetml');
+      expect((await file.arrayBuffer()).byteLength).toBeGreaterThan(0);
+      const invalid = await app.request('/api/v1/receivables/export?delivery=otro', {
+        headers: { cookie },
+      });
+      expect(invalid.status).toBe(400);
+
       // Sin sesión: 401, no un error del servidor.
       const anonymous = await app.request('/api/v1/receivables');
       expect(anonymous.status).toBe(401);
+      expect((await app.request('/api/v1/receivables/export')).status).toBe(401);
     });
 
     it('reads the dashboard with payments.read and denies without it', async () => {

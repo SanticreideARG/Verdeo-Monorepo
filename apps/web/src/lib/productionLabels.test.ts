@@ -29,13 +29,13 @@ const unit = (overrides: Partial<LabelData>): LabelData => ({
   deliveryDate: '2026-10-24',
   deliveryZone: null,
   dietaryInstructions: [],
-  dishIndex: 0,
+  dishIndex: 1,
   dishName: null,
   dishTotal: 5,
   dishes: [],
   familyName: 'Menú Nuevo Keto',
   orderPublicNumber: 'NQN-00001',
-  unitIndex: 0,
+  unitIndex: 1,
   unitTotal: 1,
   variantName: '400',
   ...overrides,
@@ -94,8 +94,8 @@ describe('plateGroups del Intuitivo', () => {
 describe('menuGroups', () => {
   it('una por vianda, por variedad y tamaño; el Intuitivo con el nombre del cliente', () => {
     const groups = menuGroups([
-      unit({ unitIndex: 0, unitTotal: 2 }),
       unit({ unitIndex: 1, unitTotal: 2 }),
+      unit({ unitIndex: 2, unitTotal: 2 }),
       unit({
         composable: true,
         customerDisplayName: 'Juan Manuel Brandan',
@@ -121,8 +121,38 @@ describe('menuGroups', () => {
   });
 
   it('no repite la vianda cuando llega una vez por plato', () => {
-    const groups = menuGroups([unit({ dishIndex: 0 }), unit({ dishIndex: 1 })]);
+    const groups = menuGroups([unit({ dishIndex: 1 }), unit({ dishIndex: 2 })]);
     expect(groups[0]?.labels).toHaveLength(1);
+  });
+
+  const especial = (dishes: number, overrides: Partial<LabelData> = {}) =>
+    unit({
+      composable: true,
+      dishes: Array.from({ length: dishes }, (_, index) => `Plato ${String(index)}`),
+      familyName: 'Intuitivo',
+      ...overrides,
+    });
+
+  it('dos Intuitivos iguales en un pedido son dos etiquetas, con claves distintas', () => {
+    const labels = menuGroups([especial(5), especial(5)])[0]?.labels ?? [];
+    expect(labels.map((label) => label.key)).toEqual([
+      // La primera, con la clave de siempre: lo ya impreso se sigue reconociendo.
+      'menu:NQN-00001:Intuitivo:400:1',
+      'menu:NQN-00001:Intuitivo:400:2',
+    ]);
+  });
+
+  it('dos renglones de la misma variedad fija también', () => {
+    expect(menuGroups([unit({}), unit({})])[0]?.labels).toHaveLength(2);
+  });
+
+  it('un Intuitivo grande lleva una etiqueta por bolsa, de hasta seis platos', () => {
+    const count = (...rows: LabelData[]) => menuGroups(rows)[0]?.labels.length;
+    expect([6, 7, 12, 13, 18, 20].map((dishes) => count(especial(dishes)))).toEqual([
+      1, 2, 2, 3, 3, 4,
+    ]);
+    // Partido a mano en 5, 5 y 3 da lo mismo que entero.
+    expect(count(especial(5), especial(5), especial(3))).toBe(3);
   });
 });
 

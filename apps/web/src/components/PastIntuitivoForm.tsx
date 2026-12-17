@@ -77,8 +77,8 @@ export function PastIntuitivoForm({
     event.preventDefault();
     if (!menu || !size) return;
     setMessage('');
-    if (dishes.length < size.mealsPerUnit) {
-      setMessage(`Elegí al menos ${String(size.mealsPerUnit)} platos.`);
+    if (dishes.length === 0) {
+      setMessage('Elegí los platos.');
       return;
     }
     // De qué día es cada plato: su lugar en el menú de su variedad.
@@ -198,6 +198,7 @@ export function PastIntuitivoForm({
           <div className="field field-wide">
             Platos
             <IntuitivoDishPicker
+              allowFewer
               minDishes={size.mealsPerUnit}
               offerings={menu.offerings}
               onChange={setDishes}

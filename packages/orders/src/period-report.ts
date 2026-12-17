@@ -5,6 +5,7 @@
  * dentro del día, en el orden del recorrido. Acá sólo se arman los datos; la planilla (colores,
  * barras, fórmulas) la dibuja la API.
  */
+import { bagCount } from './bags.js';
 import { defaultAbbreviation } from './kitchen-labels.js';
 import { compareProducts } from './product-order.js';
 
@@ -166,11 +167,9 @@ function compareOrders(left: PeriodReportOrder, right: PeriodReportOrder): numbe
   );
 }
 
-/** Los platos que reparte un ítem: los elegidos de un Intuitivo o los del tamaño por cada vianda. */
+/** Los platos de una unidad: los elegidos de un Intuitivo o los del tamaño. */
 function dishCount(item: PeriodReportItem): number {
-  return item.dishSelections.length > 0
-    ? item.dishSelections.length
-    : item.mealsPerUnit * item.quantityUnits;
+  return item.dishSelections.length > 0 ? item.dishSelections.length : item.mealsPerUnit;
 }
 
 type SummaryEntry = {
@@ -239,10 +238,8 @@ export function buildPeriodReport(orders: readonly PeriodReportOrder[]): PeriodR
         const dayEntry = daySummary.get(label) ?? { ...entry, units: 0 };
         dayEntry.units += item.quantityUnits;
         daySummary.set(label, dayEntry);
-        // La hoja de reparto: un renglón por bulto (un Intuitivo, uno cada cinco platos).
-        const bundles = item.composable
-          ? Math.max(1, Math.ceil(dishCount(item) / 5))
-          : item.quantityUnits;
+        // La hoja de reparto: un renglón por bolsa, la misma cuenta que las etiquetas verticales.
+        const bundles = item.quantityUnits * (item.composable ? bagCount(dishCount(item)) : 1);
         for (let bundle = 0; bundle < bundles; bundle += 1) {
           deliveryRows.push({
             composable: item.composable,

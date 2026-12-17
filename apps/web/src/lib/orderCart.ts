@@ -1,3 +1,5 @@
+import { splitIntoBags } from '@verdeo/orders';
+
 import { dishesPayload, type PickedDish } from './operations.js';
 
 /**
@@ -65,10 +67,9 @@ export function pendingCartLine(
   limits: IntuitivoLimits,
 ): PendingLine {
   if (!offering) return null;
-  if (offering.composable && dishes.length < offering.mealsPerUnit) {
-    return {
-      reason: `Elegí al menos ${String(offering.mealsPerUnit)} platos del Menú especial antes de agregarlo.`,
-    };
+  // Sin mínimo del tamaño (2026-12-16): el equipo puede partir 13 platos en 5, 5 y 3.
+  if (offering.composable && dishes.length === 0) {
+    return { reason: 'Elegí los platos del Menú especial antes de agregarlo.' };
   }
   if (offering.composable && limits.maxDishes != null && dishes.length > limits.maxDishes) {
     return { reason: `Un Menú especial admite hasta ${String(limits.maxDishes)} platos.` };
@@ -92,6 +93,22 @@ export function pendingCartLine(
         : offering.unitPriceMinor,
     },
   };
+}
+
+/**
+ * Un Intuitivo grande, separado en uno por bolsa (13 platos: 5, 5 y 3), cada uno con su precio.
+ * Con seis platos o menos, el mismo renglón.
+ */
+export function splitPendingLine(
+  offering: CartOffering,
+  quantityUnits: number,
+  dishes: readonly PickedDish[],
+  limits: IntuitivoLimits,
+): CartLine[] {
+  return splitIntoBags(dishes).flatMap((bag) => {
+    const pending = pendingCartLine(offering, quantityUnits, bag, limits);
+    return pending !== null && 'line' in pending ? [pending.line] : [];
+  });
 }
 
 /**
@@ -173,8 +190,7 @@ export function intuitivoUnitPriceMinor(input: {
  *
  * Con el precio de la regla y no con el del menú: un Intuitivo con más platos que los del tamaño
  * cuesta distinto, y mostrar un total mientras el servidor cobra otro es peor que no mostrar
- * nada. Mientras todavía se están eligiendo los platos vale el precio del tamaño, para que el
- * total no salte con cada plato que falta.
+ * nada. Con menos platos también (2026-12-16); sin ninguno elegido, vale el precio del tamaño.
  */
 export function estimatedItemsTotalMinor(
   items: readonly {
@@ -197,7 +213,7 @@ export function estimatedItemsTotalMinor(
       ? intuitivoUnitPriceMinor({
           baseDishes: offering.mealsPerUnit,
           basePriceMinor: offering.unitPriceMinor,
-          dishes: Math.max(item.selectedDishes.length, offering.mealsPerUnit),
+          dishes: item.selectedDishes.length || offering.mealsPerUnit,
           rule: pricing,
         })
       : offering.unitPriceMinor;

@@ -2145,6 +2145,15 @@ export const ManualNoticeMarkRequestSchema = z.object({
  * algo.
  */
 /** "Por cobrar": pedidos de períodos cerrados, sin cancelar y sin cobrar, por cliente. */
+/** Exportar Por cobrar con los filtros de la pantalla (2026-12-16). */
+export const ReceivablesExportQuerySchema = z.object({
+  columns: z.string().max(1_000).optional(),
+  cycleId: UuidSchema.optional(),
+  delivery: z.enum(['pending', 'delivered']).optional(),
+  sort: z.enum(['amount', 'date']).optional(),
+  stage: z.enum(['due', 'upcoming']).optional(),
+});
+
 export const ReceivablesResponseSchema = z.object({
   items: z.array(
     z.object({

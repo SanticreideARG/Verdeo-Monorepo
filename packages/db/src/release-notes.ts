@@ -151,6 +151,21 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-16-pendientes-y-morosos',
+    body: `Por cobrar, reordenado:
+• Abre en "Pendientes" (lo sin cobrar del período en curso, antes "En curso"). Lo de períodos cerrados está en "Morosos".
+• La ciudad también se elige al lado del período, y se puede ver sólo lo que falta entregar o sólo lo entregado.
+• "Exportar lista" baja un Excel con lo que estás viendo, con las columnas del pedido y del cliente que elijas.`,
+  },
+  {
+    key: '2026-12-16-etiquetas-por-bolsa',
+    body: `Intuitivos grandes y etiquetas:
+• Las etiquetas verticales de un Intuitivo salen una por bolsa: hasta 6 platos, una; de 7 a 12, dos; de 13 a 18, tres. Se siguen corrigiendo con − y +.
+• Un pedido con dos Intuitivos iguales ya imprime las dos etiquetas (antes salía una).
+• Al cargar o editar un pedido ya no hay mínimo de platos en un Intuitivo: se puede hacer uno de 3, y se cobra lo que lleva. En el formulario público el mínimo sigue.
+• "Separar en 3 menús" parte uno grande en uno por bolsa, con un toque.`,
+  },
+  {
     key: '2026-12-16-por-cobrar-en-curso',
     body: `Por cobrar tiene una pestaña nueva, "En curso": los pedidos sin cobrar del período actual, que todavía no son deuda. Se pueden cobrar y avisar por WhatsApp desde ahí, y pasan solos a Por cobrar cuando el período cierra.`,
   },
