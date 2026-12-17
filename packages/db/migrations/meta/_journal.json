@@ -645,6 +645,13 @@
       "when": 1796774533138,
       "tag": "0091_contabilidad_y_panel_operador",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797531095635,
+      "tag": "0092_cierre_por_ciudad",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "sales_cycle_site_dates" ADD COLUMN "closed_at" timestamp with time zone;
