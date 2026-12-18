@@ -4287,6 +4287,10 @@ a.dashboard-clock:hover {
 .hero-night .text-forest {
   color: #f2f6f1;
 }
+/* La palabra que rota trae el verde oscuro de los fondos claros: acá no se leía. */
+.hero-night .hero-rotator-word {
+  color: inherit;
+}
 .hero-night .text-ink-muted {
   color: #a8bcb5;
 }
@@ -4611,6 +4615,14 @@ a.dashboard-clock:hover {
   padding: 1rem;
   background: rgb(9 20 16 / 55%);
   backdrop-filter: blur(2px);
+}
+/*
+ * Los diálogos viven adentro del área de trabajo, que es una capa más baja que el menú lateral (50):
+ * en una notebook el menú tapaba la parte izquierda de Nuevo pedido. Con un diálogo abierto, el área
+ * entera sube por encima del menú.
+ */
+.dashboard-workspace:has(.modal-backdrop) {
+  z-index: 56;
 }
 .modal-panel {
   width: 100%;

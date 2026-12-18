@@ -115,11 +115,12 @@ export function PublicOrderPage() {
   /*
    * La ciudad puede venir elegida desde la portada: los chips de "Dónde entregamos" son la primera
    * decisión que toma quien llega, y volvérsela a preguntar acá la hacía dos veces. Si el enlace no
-   * la trae, se elige la primera como siempre.
+   * la trae, se pregunta antes de mostrar nada (2026-12-18): elegir la primera sola mostraba los
+   * precios de Buenos Aires a quien era de otra ciudad.
    */
   const [searchParams] = useSearchParams();
   const [menu, setMenu] = useState<WeeklyMenu | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(searchParams.get('ciudad')));
   const [message, setMessage] = useState('');
   const [createdOrder, setCreatedOrder] = useState<OrderSummary | null>(null);
   const [step, setStep] = useState<Step>('pedido');
@@ -166,33 +167,51 @@ export function PublicOrderPage() {
           items: { displayName: string; slug: string }[];
         };
         setSites(body.items);
-        // Una ciudad del enlace que ya no existe no deja el formulario sin ciudad: cae a la primera.
+        // Una ciudad del enlace que ya no existe se vuelve a preguntar. Con una sola, no hay qué elegir.
+        const only = body.items.length === 1 ? (body.items[0]?.slug ?? '') : '';
         setSiteSlug((current) =>
-          body.items.some((site) => site.slug === current) ? current : (body.items[0]?.slug ?? ''),
+          body.items.some((site) => site.slug === current) ? current : only,
         );
       })
       .catch(() => setSites([]));
   }, []);
 
   useEffect(() => {
-    void apiRequest(
-      `/api/v1/public/menu/current${siteSlug ? `?site=${encodeURIComponent(siteSlug)}` : ''}`,
-    )
+    if (!siteSlug) return;
+    // Si se cambia de ciudad antes de que llegue el menú, el de la anterior ya no cuenta.
+    let cancelled = false;
+    void apiRequest(`/api/v1/public/menu/current?site=${encodeURIComponent(siteSlug)}`)
       .then(async (response) => {
         if (!response.ok) throw new Error(await errorMessage(response));
         const loaded = (await response.json()) as WeeklyMenu;
+        if (cancelled) return;
         setMenu(loaded);
         setOfferingId(offeringsForPicking(loaded.offerings)[0]?.id ?? '');
       })
-      .catch((error: unknown) =>
-        setMessage(error instanceof Error ? error.message : 'No pudimos cargar el menú.'),
-      )
-      .finally(() => setLoading(false));
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        // Sin el menú de esta ciudad no queda a la vista el de la anterior, con otros precios.
+        setMenu(null);
+        setMessage(error instanceof Error ? error.message : 'No pudimos cargar el menú.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [siteSlug]);
 
+  function chooseSite(slug: string) {
+    setMessage('');
+    if (!menu) setLoading(true);
+    setSiteSlug(slug);
+  }
+
   const offering = useMemo(
-    () => menu?.offerings.find((candidate) => candidate.id === offeringId),
-    [menu, offeringId],
+    // Sin ciudad no hay variedad ni precio que mostrar.
+    () => (siteSlug ? menu?.offerings.find((candidate) => candidate.id === offeringId) : undefined),
+    [menu, offeringId, siteSlug],
   );
 
   /*
@@ -483,6 +502,21 @@ export function PublicOrderPage() {
       : offering.unitPriceMinor;
   const totalMinor = unitPriceMinor * units;
   const siteName = sites.find((site) => site.slug === siteSlug)?.displayName;
+  const citySelect = (
+    <label className="field field-wide">
+      Ciudad
+      <select onChange={(event) => chooseSite(event.target.value)} value={siteSlug}>
+        <option disabled value="">
+          Elegí tu ciudad
+        </option>
+        {sites.map((site) => (
+          <option key={site.slug} value={site.slug}>
+            {site.displayName}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   return (
     <div className="min-h-screen bg-cream text-ink">
@@ -578,7 +612,7 @@ export function PublicOrderPage() {
           ) : null}
         </section>
 
-        {menu ? (
+        {menu && siteSlug ? (
           <form
             className="rounded-[2rem] border border-forest/10 bg-white p-6 shadow-sm sm:p-8"
             onSubmit={(event) => void submit(event)}
@@ -588,17 +622,7 @@ export function PublicOrderPage() {
 
             {/* Paso 1: el pedido. Se esconde en el paso 2 sin desmontarse, para no perder nada. */}
             <div className="form-grid" hidden={step !== 'pedido'}>
-              <label className="field field-wide">
-                Ciudad
-                <select onChange={(event) => setSiteSlug(event.target.value)} value={siteSlug}>
-                  <option value="">Elegí tu ciudad</option>
-                  {sites.map((site) => (
-                    <option key={site.slug} value={site.slug}>
-                      {site.displayName}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {citySelect}
               <fieldset className="field field-wide offering-picker">
                 <legend>Variedad</legend>
                 <div className="offering-picker-grid">
@@ -802,7 +826,13 @@ export function PublicOrderPage() {
           </form>
         ) : (
           <section className="rounded-3xl bg-white p-8">
-            <p>{message || 'Todavía no hay un menú publicado.'}</p>
+            {citySelect}
+            <p className="mt-4 text-ink-muted" role="status">
+              {message ||
+                (siteSlug
+                  ? 'Todavía no hay un menú publicado.'
+                  : 'Con tu ciudad te mostramos el menú de la semana y sus precios.')}
+            </p>
           </section>
         )}
       </main>

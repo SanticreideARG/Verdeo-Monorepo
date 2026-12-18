@@ -151,6 +151,14 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-18-cuatro-arreglos',
+    body: `Arreglos en varias pantallas:
+• En una notebook, el menú de la izquierda ya no tapa Nuevo pedido ni Editar.
+• En el teléfono, el inicio muestra el reparto de hoy y lo que le falta.
+• En la web, quien hace un pedido elige primero su ciudad: ya no aparece Buenos Aires por defecto.
+• El título de la portada se lee bien.`,
+  },
+  {
     key: '2026-12-17-stock-al-editar',
     body: `Sumar stock a un pedido ya cargado:
 • Al editar un pedido, "Agregar variedad" muestra también lo ya cocinado que queda en esa ciudad, con su período y cuántos hay.

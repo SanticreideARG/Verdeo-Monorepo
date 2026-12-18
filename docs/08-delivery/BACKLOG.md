@@ -192,6 +192,15 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Cuatro arreglos de la revisión de pantallas (2026-12-18)
+
+- [x] **Nuevo pedido y Editar en notebook:** el menú lateral tapaba la parte izquierda del diálogo. Con un diálogo abierto, el área de trabajo sube por encima del menú.
+- [x] **Pedido web:** ya no elige Buenos Aires sola. Sin ciudad (o con una del enlace que no existe) se pregunta antes de mostrar menú y precios; si el menú de la ciudad no carga, no queda a la vista el de la anterior.
+- [x] **Portada:** la palabra que rota se lee sobre el fondo oscuro.
+- [x] **Inicio del teléfono:** muestra el reparto de hoy y no dice "Todo al día" si faltan hojas de ruta, confirmar o ubicar.
+- [ ] El borrador del pedido web (`useFormDraft`) parece no guardarse: el formulario se monta después de cargar el menú y el efecto ya corrió. Confirmar y, si es así, arreglarlo cuidando variedad y tamaño.
+- [ ] Siguen, en orden: control antes de cerrar el período y semana precargada (fechas y precios); confirmar y cobrar varios juntos; el pedido web en el teléfono (formulario antes que el resumen, pasos con estilo); mensaje de cuenta bloqueada en el login; tira de la semana por ciudad.
+
 ## Sumar stock a un pedido ya cargado (2026-12-17)
 
 - [x] **Editar pedido:** "Agregar variedad" ofrece también lo ya cocinado de la ciudad del pedido ("Del stock"), con su período y cuántos quedan. Antes había que cancelar y cargar todo de nuevo. El renglón del stock no deja cambiar variedad ni platos, y topa las unidades en lo que queda.

@@ -47,21 +47,51 @@ const plural = (count: number, one: string, many: string) =>
  * próximo. No aparece si no hay nada por delante.
  */
 export function DispatchTodayBanner() {
-  const [summary, setSummary] = useState<DispatchSummary | null>(null);
+  return <DispatchBanner summary={useDispatchSummary(true).summary} />;
+}
+
+/** Los repartos de hoy y si la consulta ya terminó bien: sin eso no se puede decir "todo al día". */
+export function useDispatchSummary(enabled: boolean): {
+  state: 'failed' | 'loading' | 'ready';
+  summary: DispatchSummary | null;
+} {
+  const [result, setResult] = useState<ReturnType<typeof useDispatchSummary>>({
+    state: 'loading',
+    summary: null,
+  });
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     void apiRequest('/api/v1/orders/dispatch', { notify: false })
       .then(async (response) => (response.ok ? ((await response.json()) as DispatchSummary) : null))
       .catch(() => null)
       .then((result) => {
-        if (!cancelled) setSummary(result && typeof result.total === 'number' ? result : null);
+        if (cancelled) return;
+        setResult(
+          result && typeof result.total === 'number'
+            ? { state: 'ready', summary: result }
+            : { state: 'failed', summary: null },
+        );
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [enabled]);
 
+  return enabled ? result : { state: 'ready', summary: null };
+}
+
+/** Si al reparto de hoy le falta algo: hoja de ruta, confirmar o ubicar. */
+export function dispatchPending(summary: DispatchSummary | null): boolean {
+  return (
+    summary !== null &&
+    summary.total > 0 &&
+    summary.unrouted + summary.drafts + summary.unlocated > 0
+  );
+}
+
+export function DispatchBanner({ summary }: { summary: DispatchSummary | null }) {
   if (!summary || (summary.total === 0 && !summary.next)) return null;
 
   if (summary.total === 0 && summary.next) {

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 
 import { todayInOperation } from '../lib/dates.js';
+import { DispatchBanner, dispatchPending, useDispatchSummary } from './DispatchTodayBanner.js';
 
 export interface MobileDashboardData {
   /** Si ya llegaron los datos. Antes de eso no se puede afirmar que no haya nada esperando. */
@@ -36,6 +37,8 @@ function short(count: number): string {
  * cuántas cosas hay, no que cada una luzca.
  */
 export function MobileDashboard({ data }: { data: MobileDashboardData }) {
+  // El reparto de hoy, como en la computadora: sin esto decía "Todo al día" con pedidos sin ruta.
+  const dispatch = useDispatchSummary(data.permissions.includes('orders.read'));
   const today = todayInOperation();
   const dueToday = data.reminders.filter((reminder) => reminder.day <= today);
 
@@ -79,13 +82,19 @@ export function MobileDashboard({ data }: { data: MobileDashboardData }) {
       <h1 className="sr-only">Tablero</h1>
       <section aria-labelledby="esperando-titulo">
         <h2 id="esperando-titulo">Esperando por vos</h2>
-        {!data.loaded ? (
+        <DispatchBanner summary={dispatch.summary} />
+        {!data.loaded || dispatch.state === 'loading' ? (
           /* "Todo al día" antes de que lleguen los datos es una afirmación falsa sostenida durante
              segundos, y sobre lo único que esta pantalla existe para responder. */
           <p className="mobile-dashboard-clear" aria-live="polite">
             Buscando lo que necesita tu atención…
           </p>
-        ) : waiting.length === 0 ? (
+        ) : waiting.length === 0 && dispatch.state === 'failed' ? (
+          <p className="mobile-dashboard-clear">
+            No pudimos revisar los repartos de hoy. Miralos en Rutas.
+          </p>
+        ) : waiting.length === 0 && dispatchPending(dispatch.summary) ? null : waiting.length ===
+          0 ? (
           /* El estado vacío se dice una vez y en voz baja. Tres tarjetas con cero no son
              información: son tres formas de ocupar la pantalla para decir que no pasa nada. */
           <p className="mobile-dashboard-clear">Nada pendiente. Todo al día.</p>
