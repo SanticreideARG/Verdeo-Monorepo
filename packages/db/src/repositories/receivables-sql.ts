@@ -39,7 +39,8 @@ export function owingSql(name = 'orders'): SQL {
 
 /**
  * Ya es deuda, según los parámetros de su ciudad (Panel de control → Cobros):
- * - cuándo pasa a deuda: al cerrar el período (sin parámetro) o N días después de la entrega;
+ * - cuándo pasa a deuda: con el período cerrado y pasado el día de entrega (sin parámetro), o N
+ *   días después de la entrega;
  * - desde qué período se cuenta: lo de los períodos que abren antes no es deuda.
  */
 export function dueSql(name = 'orders'): SQL {
@@ -55,13 +56,25 @@ function closedPeriodText(o: string): string {
   return `((select c.status from sales_cycles c where c.id = ${o}.sales_cycle_id) = 'CLOSED' or exists (select 1 from sales_cycle_site_dates d where d.sales_cycle_id = ${o}.sales_cycle_id and d.operating_site_id = ${o}.operating_site_id and d.closed_at is not null))`;
 }
 
-/** Cuándo pasa a deuda: al cerrar el período en su ciudad o N días después de la entrega. */
+/**
+ * El período cerró en su ciudad y el día de entrega ya pasó (2026-12-18). La cocina cierra antes de
+ * repartir: con sólo el cierre, lo de esta semana figuraba como moroso sin haberse entregado.
+ */
+export function closedAndDeliveredSql(name = 'orders'): SQL {
+  return sql.raw(closedAndDeliveredText(alias(name)));
+}
+
+function closedAndDeliveredText(o: string): string {
+  return `(${closedPeriodText(o)} and coalesce(${o}.delivery_date < (now() at time zone '${OPERATION_TIME_ZONE}')::date, true))`;
+}
+
+/** Cuándo pasa a deuda: cerrado y pasada la entrega, o N días después de la entrega. */
 function maturedSql(name: string): SQL {
   const o = alias(name);
   const settings = `site_receivable_settings s where s.operating_site_id = ${o}.operating_site_id`;
   return sql.raw(
     `(case when (select s.debt_after_days from ${settings}) is null
-        then ${closedPeriodText(o)}
+        then ${closedAndDeliveredText(o)}
         else ${o}.delivery_date + (select s.debt_after_days from ${settings}) <= (now() at time zone '${OPERATION_TIME_ZONE}')::date
       end)`,
   );
@@ -79,7 +92,7 @@ function countedSql(name: string): SQL {
 }
 
 /**
- * Sin cobrar, pero todavía no es deuda (2026-12-16): lo del período en curso. Es el complemento
+ * Sin cobrar, pero todavía no es deuda (2026-12-16): lo del período en curso y lo que falta entregar. Es el complemento
  * exacto de `receivableSql`: un pedido está en una de las dos, nunca en ambas.
  */
 export function upcomingSql(name = 'orders'): SQL {

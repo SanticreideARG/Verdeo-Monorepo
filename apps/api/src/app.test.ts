@@ -58,6 +58,7 @@ const customerOperationsStubs = {
   recordPrintedLabels: vi.fn(),
   cycleReport: vi.fn(),
   listStockLots: vi.fn(),
+  previousStock: vi.fn(() => Promise.resolve([])),
   createIntuitivoLot: vi.fn(),
   recordKitchenSheet: vi.fn(),
   listKitchenSheets: vi.fn(),

@@ -14,6 +14,17 @@ import type { z } from 'zod';
 
 type ProductionSnapshot = z.infer<typeof ProductionSnapshotSchema>;
 
+/** Un lote de otra semana: lo vendido en el período de la planilla y lo que sigue sin vender. */
+export interface PreviousStock {
+  cycleAlias: string;
+  familyName: string;
+  notes: string | null;
+  operatingSiteName: string;
+  remaining: number;
+  soldInCycle: number;
+  variantName: string;
+}
+
 /**
  * Lo que se exporta, venga de un snapshot congelado o del consolidado en vivo.
  *
@@ -31,6 +42,8 @@ export interface ProductionReport {
   dishTally: ProductionSnapshot['payload']['dishTally'];
   /** Las variedades en el orden del menú; sin esto, alfabético. */
   familyOrder?: readonly string[];
+  /** Ya cocinado en otras semanas (2026-12-18): va debajo del total y no suma. */
+  previousStock?: readonly PreviousStock[];
   /** El stock del período: también se cocina, así que entra en la hoja "Pedido". */
   stock?: readonly { familyName: string; quantityUnits: number; variantName: string }[];
   /** "Parcial (martes 20:00)", "Final" o "Consolidado al momento". */
@@ -223,6 +236,57 @@ export function conciliadoRows(report: ProductionReport): (number | string)[][] 
   return rows;
 }
 
+/**
+ * El stock de otras semanas, en renglones (2026-12-18): de qué es y de qué período, cuánto se vendió
+ * en éste y cuánto queda. La ciudad se dice sólo si hay más de una.
+ */
+export function previousStockRows(lots: readonly PreviousStock[]): (number | string)[][] {
+  if (lots.length === 0) return [];
+  const cities = new Set(lots.map((lot) => lot.operatingSiteName));
+  return [
+    ['YA COCINADO, DE OTRAS SEMANAS (NO SUMA)', 'VENDIDO', 'QUEDA'],
+    ...lots.map((lot) => [
+      [
+        sheetLabel(lot.familyName, lot.variantName),
+        ...(lot.notes ? [lot.notes] : []),
+        lot.cycleAlias,
+        ...(cities.size > 1 ? [lot.operatingSiteName] : []),
+      ].join(' · '),
+      lot.soldInCycle,
+      lot.remaining,
+    ]),
+  ];
+}
+
+/** Debajo de una planilla ya armada, con un renglón vacío en el medio: el total no lo alcanza. */
+function appendPreviousStock(
+  sheet: WorkSheet,
+  usedRows: number,
+  lots: readonly PreviousStock[],
+  size: number,
+): void {
+  const rows = previousStockRows(lots);
+  if (rows.length === 0) return;
+  XLSX.utils.sheet_add_aoa(sheet, rows, { origin: { c: 0, r: usedRows + 1 } });
+  rows.forEach((row, index) => {
+    row.forEach((_, column) => {
+      const cell = sheet[
+        XLSX.utils.encode_cell({ c: column, r: usedRows + 1 + index })
+      ] as CellObject;
+      cell.s = {
+        alignment: {
+          horizontal: column === 0 ? 'left' : 'right',
+          vertical: 'center',
+          wrapText: column === 0,
+        },
+        border: BORDER,
+        font: { bold: index === 0, name: 'Arial', sz: size },
+        ...(index === 0 ? { fill: { fgColor: { rgb: 'F2F2F2' }, patternType: 'solid' } } : {}),
+      };
+    });
+  });
+}
+
 function conciliadoSheet(report: ProductionReport): WorkSheet {
   const rows = conciliadoRows(report);
   const sheet = XLSX.utils.aoa_to_sheet(rows);
@@ -248,6 +312,11 @@ function conciliadoSheet(report: ProductionReport): WorkSheet {
     }
   });
   sheet['!rows'] = rows.map(() => ({ hpt: 30 }));
+  const previous = report.previousStock ?? [];
+  if (previous.length > 0) {
+    sheet['!cols'] = [{ wch: 38 }, { wch: 11 }, { wch: 9 }];
+    appendPreviousStock(sheet, rows.length, previous, 11);
+  }
   return sheet;
 }
 
@@ -354,6 +423,7 @@ function orderSheet(report: ProductionReport): WorkSheet {
     v: typeof totalValue === 'number' ? totalValue : 0,
   };
   styleOrderSheet(sheet, rows);
+  appendPreviousStock(sheet, rows.length, report.previousStock ?? [], 11);
   return sheet;
 }
 
@@ -441,12 +511,13 @@ function productionBaseSheet(report: ProductionReport): WorkSheet {
 /**
  * Las dos planillas de cocina para sumar a otro libro (2026-12-08): el informe del período de
  * Pedidos lleva "Conciliado" y "Producción" junto a sus hojas, para tener todo el período en un
- * solo Excel.
+ * solo Excel. "Producción" es la de lunes a viernes, la misma que abre la planilla de Cocina
+ * (2026-12-18): la de unidades y pedidos por tamaño no era la que se usa.
  */
 export function kitchenSheets(report: ProductionReport): { name: string; sheet: WorkSheet }[] {
   return [
     { name: 'Conciliado', sheet: conciliadoSheet(report) },
-    { name: 'Producción', sheet: productionBaseSheet(report) },
+    { name: 'Producción', sheet: orderSheet(report) },
   ];
 }
 

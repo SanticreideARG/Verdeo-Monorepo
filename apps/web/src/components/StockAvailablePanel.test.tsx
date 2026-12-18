@@ -68,6 +68,17 @@ describe('StockAvailablePanel', () => {
     expect(window.localStorage.getItem('verdeo-orders-stock-open')).toBe('1');
   });
 
+  it('después de vender, vuelve a mirar y saca lo que ya no queda (2026-12-18)', async () => {
+    window.localStorage.setItem('verdeo-orders-stock-open', '1');
+    const { rerender } = render(
+      <StockAvailablePanel canSell menus={[menu]} onSell={vi.fn()} version={0} />,
+    );
+    expect(await screen.findByText(/Real 250/)).toBeTruthy();
+    vi.mocked(apiRequest).mockImplementation(() => json({ items: [] }));
+    rerender(<StockAvailablePanel canSell menus={[menu]} onSell={vi.fn()} version={1} />);
+    await waitFor(() => expect(screen.queryByText(/Real 250/)).toBeNull());
+  });
+
   it('"Vender" pasa la opción del menú del período, o el lote', async () => {
     window.localStorage.setItem('verdeo-orders-stock-open', '1');
     const onSell = vi.fn();

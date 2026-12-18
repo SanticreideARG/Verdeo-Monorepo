@@ -517,6 +517,15 @@ export function OrderIntakePage() {
     });
   }, [loadData]);
 
+  /*
+   * Después de cambiar un pedido: la lista y también "Stock disponible" (2026-12-18). Antes sólo lo
+   * renovaba Nuevo pedido, y lo vendido desde Editar seguía figurando arriba.
+   */
+  async function reloadAfterChange() {
+    setStockVersion((current) => current + 1);
+    await loadData();
+  }
+
   /**
    * La página siguiente, agregada abajo.
    *
@@ -724,7 +733,7 @@ export function OrderIntakePage() {
     showToast(
       result.count === 1 ? '1 pedido eliminado.' : `${String(result.count)} pedidos eliminados.`,
     );
-    await loadData();
+    await reloadAfterChange();
   }
 
   const publishedMenus = menus.filter((menu) => menu.status === 'PUBLISHED');
@@ -1542,7 +1551,6 @@ export function OrderIntakePage() {
       resetCart();
       setFromStock(false);
       setStockPicks(new Map());
-      setStockVersion((current) => current + 1);
       setMessage('');
       showToast(
         confirmNow ? 'Pedido registrado y confirmado.' : 'Pedido registrado como borrador.',
@@ -1563,7 +1571,7 @@ export function OrderIntakePage() {
       setSavedToLocate(
         saved.deliveryLatitude === null ? { address: saved.deliveryAddress, id: saved.id } : null,
       );
-      await loadData();
+      await reloadAfterChange();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No pudimos crear el pedido.');
     }
@@ -1590,7 +1598,7 @@ export function OrderIntakePage() {
       showToast(
         `Pedido de ${order.customer.displayName} ${orderStatusLabel(status).toLowerCase()}.`,
       );
-      await loadData();
+      await reloadAfterChange();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No pudimos actualizar el pedido.');
     }
@@ -1623,7 +1631,7 @@ export function OrderIntakePage() {
     }
     setDeleting(null);
     showToast(`Pedido de ${order.customer.displayName} eliminado.`);
-    await loadData();
+    await reloadAfterChange();
   }
   async function revert(order: OrderSummary, reason: string) {
     const previous = 'CONFIRMED';
@@ -1637,7 +1645,7 @@ export function OrderIntakePage() {
       showToast(
         `Pedido de ${order.customer.displayName} vuelto a ${orderStatusLabel(previous).toLowerCase()}.`,
       );
-      await loadData();
+      await reloadAfterChange();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No pudimos revertir el pedido.');
     }
@@ -1659,7 +1667,7 @@ export function OrderIntakePage() {
     showToast(
       `Pedido de ${order.customer.displayName} cancelado${toStock ? '; sus menús pasaron al stock' : ''}.`,
     );
-    await loadData();
+    await reloadAfterChange();
   }
 
   /**
@@ -1991,13 +1999,13 @@ export function OrderIntakePage() {
           <InboundEmailsPanel
             canConfirm={canConfirm}
             canUseHera={permissions.includes('ai.use')}
-            onChanged={() => void loadData()}
+            onChanged={() => void reloadAfterChange()}
             onCreateCustomer={createCustomerFrom}
           />
         ) : null}
         {/* Los pedidos repetidos del período, para corregirlos. */}
         {permissions.includes('orders.read') ? (
-          <DuplicateOrdersPanel canDelete={canDelete} onChanged={() => void loadData()} />
+          <DuplicateOrdersPanel canDelete={canDelete} onChanged={() => void reloadAfterChange()} />
         ) : null}
         {formOpen && permissions.includes('orders.create') ? (
           <IntakeFormFrame
@@ -3182,7 +3190,7 @@ export function OrderIntakePage() {
           onClose={() => setEditingOrderId(null)}
           onSaved={() => {
             setEditingOrderId(null);
-            void loadData();
+            void reloadAfterChange();
           }}
           orderId={editingOrderId}
         />
@@ -3198,7 +3206,7 @@ export function OrderIntakePage() {
         <OrderImportDialog
           onClose={() => setImportOpen(false)}
           onCreateCustomer={createCustomerFrom}
-          onImported={() => void loadData()}
+          onImported={() => void reloadAfterChange()}
         />
       ) : null}
     </DashboardShell>

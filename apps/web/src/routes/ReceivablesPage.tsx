@@ -83,7 +83,7 @@ export interface PeriodSummary {
 }
 
 type Sort = 'monto' | 'antiguedad';
-/** Pendientes: lo del período en curso. Morosos: lo que ya es deuda (2026-12-16). */
+/** Pendientes: lo del período en curso o sin entregar. Morosos: lo que ya es deuda (2026-12-16). */
 const TABS = ['pendientes', 'morosos', 'baja'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -410,8 +410,8 @@ export function ReceivablesPage() {
             <h1 className="text-2xl font-semibold text-forest">Por cobrar</h1>
             <p className="mt-1 text-sm text-ink-muted">
               {inProgress
-                ? 'Pedidos del período en curso sin cobrar. Pasan solos a Morosos al cerrar el período, o a los días de la entrega elegidos en Cobros.'
-                : 'Pedidos sin cobrar de períodos cerrados: lo que ya cuenta como deuda. Lo que se da de baja sale de acá sin cambiar el pedido ni los totales del período.'}
+                ? 'Pedidos sin cobrar de esta semana. Pasan solos a Morosos cuando el período cerró y ya pasó el día de entrega, o a los días de la entrega elegidos en Cobros.'
+                : 'Pedidos sin cobrar de períodos cerrados, con la entrega ya pasada: lo que cuenta como deuda. Lo que se da de baja sale de acá sin cambiar el pedido ni los totales del período.'}
             </p>
           </div>
           {tab !== 'baja' && sorted.length > 0 ? (
@@ -520,7 +520,7 @@ export function ReceivablesPage() {
                 ? 'Nada de lo que falta cobrar está entregado todavía.'
                 : 'Todo lo que falta cobrar ya está entregado.'
               : inProgress
-                ? 'No hay pedidos sin cobrar en el período en curso. 🎉'
+                ? 'No hay pedidos pendientes de cobro. 🎉'
                 : 'No hay deudas de períodos cerrados. 🎉'}
           </p>
         ) : (

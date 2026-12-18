@@ -200,6 +200,40 @@ describe('no cobrados', () => {
     expect((await owed(service)).map(([number]) => number)).not.toContain('CBA-6');
   });
 
+  it('cerrado pero sin repartir sigue en Pendientes; es deuda al día siguiente de la entrega (2026-12-18)', async () => {
+    const { client, service } = await setup();
+    const upcoming = async () =>
+      (await service.listReceivables({ operatingSiteId: SITE, stage: 'upcoming' })).items.flatMap(
+        (item) => item.orders.map((entry) => entry.publicNumber),
+      );
+    const entrega = (offset: number) =>
+      client.exec(`update orders set delivery_date =
+        (now() at time zone 'America/Argentina/Buenos_Aires')::date + (${String(offset)})
+        where id = '${order(6)}'`);
+    await client.exec(`update sales_cycles set status = 'CLOSED' where id = '${ABIERTO}'`);
+
+    for (const offset of [3, 0]) {
+      await entrega(offset);
+      expect(await upcoming()).toEqual(['CBA-6']);
+      expect((await owed(service)).map(([number]) => number)).not.toContain('CBA-6');
+    }
+    // Dar de baja el período entero tampoco alcanza lo que todavía no se entregó.
+    const preview = await service.writeOffReceivables(
+      {
+        cycleId: ABIERTO,
+        operatingSiteId: SITE,
+        preview: true,
+        reasonId: await reasonId(service, 'Período de prueba'),
+      },
+      context,
+    );
+    expect(preview.orders).toBe(0);
+
+    await entrega(-1);
+    expect(await upcoming()).toEqual([]);
+    expect((await owed(service)).map(([number]) => number)).toContain('CBA-6');
+  });
+
   it('un pago dividido debe sólo lo que falta', async () => {
     const { client, service } = await setup();
     await client.exec(`

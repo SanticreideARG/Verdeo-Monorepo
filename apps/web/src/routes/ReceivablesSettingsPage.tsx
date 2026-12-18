@@ -174,7 +174,7 @@ export function ReceivablesSettingsPage() {
                   onChange={() => setSettings({ ...settings, debtAfterDays: null })}
                   type="radio"
                 />
-                Al cerrar el período
+                Con el período cerrado, pasado el día de entrega
               </label>
               <label className="check-field">
                 <input

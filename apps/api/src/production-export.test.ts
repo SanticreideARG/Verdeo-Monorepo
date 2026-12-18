@@ -5,6 +5,7 @@ import {
   buildProductionExcel,
   buildProductionPrintHtml,
   buildProductionWhatsAppText,
+  kitchenSheets,
   type ProductionReport,
 } from './production-export.js';
 
@@ -103,6 +104,61 @@ describe('stock con nombre en la planilla de producción (2026-11-30)', () => {
       '• 250 Santi Creide — Menú Nuevo Keto, stock Noviembre 4',
     );
     expect(buildProductionPrintHtml(conStock)).toContain('Del stock, con nombre (ya cocinado)');
+  });
+});
+
+describe('stock de otras semanas (2026-12-18)', () => {
+  const conAnterior: ProductionReport = {
+    ...report,
+    previousStock: [
+      {
+        cycleAlias: 'Semana 35',
+        familyName: 'Menú Nuevo Keto',
+        notes: null,
+        operatingSiteName: 'Córdoba',
+        remaining: 1,
+        soldInCycle: 2,
+        variantName: '400',
+      },
+    ],
+  };
+  const bloque = [
+    ['YA COCINADO, DE OTRAS SEMANAS (NO SUMA)', 'VENDIDO', 'QUEDA'],
+    ['NUEVO KETO 400 · Semana 35', 2, 1],
+  ];
+
+  it('va debajo del total, sin cambiarlo ni entrar en su fórmula', () => {
+    const antes = read(buildProductionExcel(report));
+    const despues = read(buildProductionExcel(conAnterior));
+    for (const name of ['Pedido', 'Conciliado']) {
+      const original = rowsOf(antes, name);
+      const rows = rowsOf(despues, name);
+      expect(rows.slice(0, original.length)).toEqual(original);
+      expect(rows.slice(-2).map((row) => row.slice(0, 3))).toEqual(bloque);
+      const column = name === 'Pedido' ? 'G' : 'B';
+      const total = `${column}${String(original.length)}`;
+      const formula = (book: XLSX.WorkBook) =>
+        (book.Sheets[name]?.[total] as XLSX.CellObject | undefined)?.f;
+      expect(formula(antes)).toMatch(/^SUM/);
+      expect(formula(despues)).toBe(formula(antes));
+    }
+  });
+
+  it('en el Informe del período, "Producción" es la de lunes a viernes', () => {
+    const sheets = kitchenSheets(conAnterior);
+    expect(sheets.map(({ name }) => name)).toEqual(['Conciliado', 'Producción']);
+    const rows: unknown[][] = XLSX.utils.sheet_to_json(sheets[1]?.sheet as XLSX.WorkSheet, {
+      header: 1,
+    });
+    expect(rows[0]?.slice(0, 6)).toEqual([
+      'PEDIDO',
+      'LUNES',
+      'MARTES',
+      'MIÉRCOLES',
+      'JUEVES',
+      'VIERNES',
+    ]);
+    expect(rows.at(-1)?.slice(0, 3)).toEqual(bloque[1]);
   });
 });
 

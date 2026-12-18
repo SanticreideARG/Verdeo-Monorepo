@@ -146,6 +146,28 @@ describe('stock de períodos anteriores (lotes)', () => {
     expect(lot).toMatchObject({ available: 4, cycleAlias: 'Octubre 3', soldUnits: 0 });
   });
 
+  it('las planillas de B muestran lo de A aparte: lo vendido y lo que queda (2026-12-18)', async () => {
+    const { lot, service } = await cerrarConSobrante();
+    const renglon = { cycleAlias: 'Octubre 3', familyName: 'Keto', variantName: '250' };
+    expect(await service.previousStock(CYCLE_B, SITE)).toMatchObject([
+      { ...renglon, remaining: 4, soldInCycle: 0 },
+    ]);
+    await service.createOrder(
+      {
+        ...pedido('2126-10-26'),
+        initialStatus: 'CONFIRMED' as const,
+        items: [{ offeringId: OFFERING_B, quantityUnits: 3, stockLotId: lot?.id }],
+        menuId: MENU_B,
+      },
+      contexto,
+    );
+    expect(await service.previousStock(CYCLE_B, SITE)).toMatchObject([
+      { ...renglon, remaining: 1, soldInCycle: 3 },
+    ]);
+    // En la planilla de A no va: ya está en lo que A cocinó.
+    expect(await service.previousStock(CYCLE, SITE)).toEqual([]);
+  });
+
   it('se vende en B desde el lote: no se cocina, conserva el origen y no deja vender de más', async () => {
     const { lot, service } = await cerrarConSobrante();
     const order = await service.createOrder(

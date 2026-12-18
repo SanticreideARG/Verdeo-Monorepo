@@ -164,7 +164,7 @@ import {
 } from './payment-parts.js';
 import { PostgresAuditSink } from './postgres-audit-sink.js';
 import {
-  closedPeriodSql,
+  closedAndDeliveredSql,
   owedMinorSql,
   owingSql,
   receivableSql,
@@ -8748,7 +8748,7 @@ export class PostgresOperationsService {
   /**
    * Los pedidos que alcanza una baja (NO_COBRADOS_PLAN.md §3.2): lo que se debe, sin mirar la fecha
    * de corte (también se puede dar de baja lo que el corte ya esconde). Por cliente, período o
-   * "hasta un período", sólo lo de períodos cerrados; un pedido elegido a mano, el que sea.
+   * "hasta un período", sólo lo de períodos cerrados y con la entrega pasada (lo mismo que Morosos); un pedido elegido a mano, el que sea.
    */
   private async writeoffTargets(
     database: Database,
@@ -8781,7 +8781,7 @@ export class PostgresOperationsService {
       .where(
         and(
           owingSql(),
-          input.orderIds ? inArray(orders.id, [...input.orderIds]) : closedPeriodSql(),
+          input.orderIds ? inArray(orders.id, [...input.orderIds]) : closedAndDeliveredSql(),
           input.customerId ? eq(orders.customerId, input.customerId) : undefined,
           input.cycleId ? eq(orders.salesCycleId, input.cycleId) : undefined,
           upTo ? lte(salesCycles.openAt, upTo.openAt) : undefined,
@@ -13315,6 +13315,52 @@ export class PostgresOperationsService {
           compareProducts(left, right) ||
           (openAtOf.get(right.id) ?? 0) - (openAtOf.get(left.id) ?? 0),
       );
+  }
+
+  /**
+   * El stock de otras semanas, para las planillas de un período (2026-12-18): lo que se vendió en
+   * ese período y lo que sigue sin vender, por lote. Ya está cocinado, así que no es parte de lo
+   * que hay que producir. Lo que pasó a stock del propio período no va: ya está en su producción.
+   */
+  public async previousStock(cycleId: string, operatingSiteId: string | null = null) {
+    const [cycle] = await this.database
+      .select({ openAt: salesCycles.openAt })
+      .from(salesCycles)
+      .where(eq(salesCycles.id, cycleId))
+      .limit(1);
+    if (!cycle) throw new OperationsNotFoundError('No se encontró el período de venta');
+    const cycles = await this.database
+      .select({ id: salesCycles.id, openAt: salesCycles.openAt })
+      .from(salesCycles);
+    const earlier = new Set(cycles.filter((row) => row.openAt < cycle.openAt).map((row) => row.id));
+    const sold = await this.database
+      .select({
+        lotId: orderItems.stockLotId,
+        total: sql<number>`sum(${orderItems.quantityUnits})::int`,
+      })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(
+        and(
+          eq(orders.salesCycleId, cycleId),
+          isNotNull(orderItems.stockLotId),
+          ne(orders.status, 'CANCELLED'),
+        ),
+      )
+      .groupBy(orderItems.stockLotId);
+    const soldOf = new Map(sold.map((row) => [row.lotId, row.total]));
+    return (await this.listStockLots({ operatingSiteId }))
+      .filter((lot) => lot.salesCycleId !== cycleId)
+      .map((lot) => ({
+        cycleAlias: lot.cycleAlias,
+        familyName: lot.familyName,
+        notes: lot.notes,
+        operatingSiteName: lot.operatingSiteName,
+        remaining: lot.expired || !earlier.has(lot.salesCycleId) ? 0 : lot.available,
+        soldInCycle: soldOf.get(lot.id) ?? 0,
+        variantName: lot.variantName,
+      }))
+      .filter((lot) => lot.remaining + lot.soldInCycle > 0);
   }
 
   /**

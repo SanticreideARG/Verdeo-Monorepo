@@ -192,6 +192,14 @@ Replanteo completo de Clientes sin perder nada: encabezado con total y "Más", f
 - [x] Zonas geográficas: "Renombrar" en cada ciudad y "Nombre" en los datos de cada zona. La API ya lo aceptaba (`PATCH /operating-sites/:id` y `/zones/:id` con `displayName`); faltaba en la pantalla. El slug y el prefijo de pedidos no cambian. Avisa si otra zona de la ciudad ya tiene ese nombre.
 - [ ] Unificar Neuquén y Río Negro: ver la propuesta en la conversación del 2026-11-06 (pasar zonas de una operación a otra sin tocar el historial). Pendiente de decisión.
 
+## Cobros, stock y planillas (2026-12-18)
+
+- [x] **Incidente: Morosos con lo de esta semana.** La cocina cierra antes de repartir y la deuda miraba sólo el cierre. Ahora hace falta el período cerrado y la entrega pasada (`closedAndDeliveredSql`); también para la deuda de Clientes y para dar de baja un período. Con "días después de la entrega" no cambia.
+- [x] **Incidente: lo vendido desde Editar seguía en "Stock disponible".** La cuenta estaba bien; la pantalla no la volvía a pedir. Ahora se renueva con cualquier cambio de un pedido (`reloadAfterChange`).
+- [x] **Informe del período:** "Producción" es la planilla de lunes a viernes. La de unidades, pedidos y excepciones sigue en Cocina ("Producción base").
+- [x] **Stock de otras semanas en las planillas** (`previousStock`): debajo del total en "Pedido"/"Producción" y "Conciliado", lo vendido en el período y lo que queda. No suma al total.
+- [ ] **Todo el stock en una sola ventana:** mostrar los pedidos a nombre de "Stock" en "Stock disponible" y venderlos desde ahí. Falta que el equipo responda el cuestionario; ver [Stock como pedido](../03-features/STOCK_COMO_PEDIDO_PLAN.md).
+
 ## Cuatro arreglos de la revisión de pantallas (2026-12-18)
 
 - [x] **Nuevo pedido y Editar en notebook:** el menú lateral tapaba la parte izquierda del diálogo. Con un diálogo abierto, el área de trabajo sube por encima del menú.

@@ -151,6 +151,14 @@ Nuevo "Informe del período" (Pedidos → Columnas): el Excel de pedidos en colu
 • Antes de cancelar o borrar en lote, revisá el período y la ciudad elegidos arriba.`,
   },
   {
+    key: '2026-12-18-cobros-y-planillas',
+    body: `Cobros, stock y planillas:
+• Por cobrar: lo de esta semana queda en Pendientes hasta que pase el día de entrega, aunque la cocina ya haya cerrado. Recién después pasa a Morosos.
+• Stock disponible: al vender o cambiar algo desde Editar, la lista de arriba se actualiza sola.
+• Informe del período: la hoja "Producción" es ahora la de lunes a viernes.
+• Las planillas muestran, debajo del total, el stock ya cocinado de otras semanas: lo vendido y lo que queda. No suma, para que no se cocine de nuevo.`,
+  },
+  {
     key: '2026-12-18-cuatro-arreglos',
     body: `Arreglos en varias pantallas:
 • En una notebook, el menú de la izquierda ya no tapa Nuevo pedido ni Editar.

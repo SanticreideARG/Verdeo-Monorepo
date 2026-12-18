@@ -436,6 +436,7 @@ import {
 } from '@verdeo/orders';
 import {
   buildProductionExcel,
+  type PreviousStock,
   kitchenSheets,
   buildProductionPrintHtml,
   buildProductionWhatsAppText,
@@ -731,6 +732,7 @@ interface OperationsEngine {
     onlyAvailable?: boolean | undefined;
     operatingSiteId?: string | null | undefined;
   }): Promise<unknown>;
+  previousStock(cycleId: string, operatingSiteId?: string | null): Promise<PreviousStock[]>;
   createIntuitivoLot(
     input: {
       dishes: readonly { dishName: string; familyName: string | null; slot: number | null }[];
@@ -7342,7 +7344,8 @@ export function createApp(options: CreateAppOptions) {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
     /*
-     * Las planillas de cocina, Conciliado y Producción, en el mismo libro (2026-12-08). Con lo que
+     * Las planillas de cocina, Conciliado y Producción (la de lunes a viernes, 2026-12-18), en el
+     * mismo libro, con el stock de otras semanas aparte. Con lo que
      * hay ahora, como "Consolidado al momento" de Cocina, pero sin congelar ni anotar una planilla
      * enviada: esto es un informe, no un envío. Sólo con permiso de ver producción, y sólo sin
      * recorte de zona o reparto (la planilla de cocina es del período entero).
@@ -7360,6 +7363,10 @@ export function createApp(options: CreateAppOptions) {
             ),
             actuals: [],
             delta: null,
+            previousStock: await requireOperations().previousStock(
+              cycle.data.cycleId,
+              context.get('scope')?.operatingSiteId ?? null,
+            ),
             subtitle: 'Consolidado al momento',
           })
         : [];
@@ -8389,6 +8396,10 @@ export function createApp(options: CreateAppOptions) {
       ...summary,
       actuals: [],
       delta: null,
+      previousStock: await requireOperations().previousStock(
+        params.data.cycleId,
+        context.get('scope')?.operatingSiteId ?? null,
+      ),
       subtitle: 'Consolidado al momento',
     };
     const filename = `produccion-${summary.cycle.alias.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
